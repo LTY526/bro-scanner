@@ -39,4 +39,4 @@ exec "$SOURCE_REPO/scripts/publish-app.py" \
   --tint "#4338CA" \
   --category utilities \
   --notes "$NOTES" \
-  "${EXTRA_ARGS[@]}"
+  "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"
