@@ -1,43 +1,124 @@
-# bro-scanner
+<h1 align="center">
+  <br>
+  <a href="https://github.com/LTY526/bro-scanner">
+    <img src="src/App/Resources/Assets.xcassets/AppIcon.appiconset/bro-scanner.png" alt="bro-scanner" width="180">
+  </a>
+  <br>
+  bro-scanner
+  <br>
+</h1>
 
-Local-first iOS document scanner, non-destructive editor, and JPEG/PDF exporter built with SwiftUI, VisionKit, PDFKit, and QuickLook.
+<h4 align="center">A local-first document scanner, non-destructive editor, and JPEG/PDF exporter for iPhone, built natively with <a href="https://developer.apple.com/xcode/swiftui/" target="_blank">SwiftUI</a> & <a href="https://developer.apple.com/documentation/visionkit" target="_blank">VisionKit</a>.</h4>
 
-## Features
+<p align="center">
+  <a href="#key-features">Key Features</a> •
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#download">Download</a> •
+  <a href="#documentation">Documentation</a> •
+  <a href="#how-to-contribute">Contributing</a> •
+  <a href="#credits">Credits</a>
+</p>
 
-- **Document Capture:** Apple VisionKit scanner (`VNDocumentCameraViewController`), camera photo, Photos library (converts HEIC/images to JPEG), and Files import (images + multi-page PDFs).
-- **Documents Library:** Indigo light/dark/system theme, compact library summary, List (square center-cropped thumbnails) and Grid (uniform 1:1 tiles) views, Sort (Date/Name, Asc/Desc), and collapsible top-right Search.
-- **Per-Quality Exports:** Independent **High**, **Standard**, and **Compact** files for both **JPEG** and **PDF**, exported via the native iOS Share Sheet.
-- **Hybrid Non-Destructive Editing:** Retains original captured/imported pages untouched; combines rotate, crop, document filters (`Original`, `Enhanced`, `Grayscale`, `B&W Doc`), page reorder/delete, Reset, and native iOS QuickLook Markup.
-- **Automatic Files Sync:** Scans and exports live in `On My iPhone › bro-scanner › Scans/`, tracked separately in `Application Support/bro-scanner/library.json` so externally deleted files are automatically detected and restorable.
+<div align="center">
 
-## Project Structure
+  [![GitHub Release](https://img.shields.io/badge/SideStore-Bro%20Apps%20Repo-4338CA?logo=apple&logoColor=white)](https://github.com/LTY526/bro-apps-repo)
+  [![Platform](https://img.shields.io/badge/iOS-26%2B-007AFF?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
+  [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org)
+  [![Local-First](https://img.shields.io/badge/Storage-100%25%20Local--First-4338CA)](docs/decisions/0002-async-storage-and-watcher-architecture.md)
+
+</div>
+
+## Key Features
+
+* **Native iPhone document scanning** – Built on Apple's VisionKit (`VNDocumentCameraViewController`) with auto edge detection, perspective correction, multi-page capture, camera photo, Photos library import (converts HEIC/images to JPEG), and Files import (images & multi-page PDFs)
+* **Clean Documents library** – Indigo editorial theme with System / Light / Dark modes, compact storage summary, List (center-cropped square thumbnails) and uniform 1:1 Grid views for both portrait and landscape documents, Sort (Date or Name, Asc/Desc), and collapsible top-right Search
+* **Independent per-quality JPEG & PDF exports** – Generate and keep separate **High**, **Standard** (default), and **Compact** files for both **JPEG** and **PDF**, preview with QuickLook, and export one or multiple formats via the native iOS Share Sheet
+* **Hybrid non-destructive editing** – Original captured/imported pages stay untouched on disk; combine 90° rotation, interactive crop, document filters (`Original`, `Enhanced`, `Grayscale`, `B&W Doc`), page reorder/delete, native iOS **QuickLook Markup** (annotations, highlights, signatures) inside **Edit**, and one-tap **Reset**
+* **Files-visible storage with automatic sync** – All scans and exports live in `Files › On My iPhone › bro-scanner › Scans/` while metadata is tracked separately in `Application Support/bro-scanner/library.json`; externally deleted files are automatically flagged and restorable with one tap
+* **Responsive & resilient architecture** – Off-main-thread image/PDF encoding, bounded thumbnail caching, constant-descriptor folder watching, staged rollback on partial writes, automatic export filename updates on rename, and corrupted-metadata quarantine
+
+## Screenshots
+
+<details open>
+  <summary>Dark Mode</summary>
+  <br>
+  <table>
+    <tr>
+      <td align="center"><img src="docs/screenshots/dark-documents-list.png" alt="Documents List (Dark)" width="220"><br><sub>Documents (List)</sub></td>
+      <td align="center"><img src="docs/screenshots/dark-documents-grid.png" alt="Documents Grid (Dark)" width="220"><br><sub>Documents (Grid)</sub></td>
+      <td align="center"><img src="docs/screenshots/dark-document-detail.png" alt="Document Detail (Dark)" width="220"><br><sub>Document Detail</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="docs/screenshots/dark-editor.png" alt="Document Editor (Dark)" width="220"><br><sub>Editor &amp; Markup</sub></td>
+      <td align="center"><img src="docs/screenshots/dark-settings.png" alt="Settings (Dark)" width="220"><br><sub>Settings</sub></td>
+      <td></td>
+    </tr>
+  </table>
+</details>
+
+<details>
+  <summary>Light Mode</summary>
+  <br>
+  <table>
+    <tr>
+      <td align="center"><img src="docs/screenshots/light-documents-list.png" alt="Documents List (Light)" width="220"><br><sub>Documents (List)</sub></td>
+      <td align="center"><img src="docs/screenshots/light-documents-grid.png" alt="Documents Grid (Light)" width="220"><br><sub>Documents (Grid)</sub></td>
+      <td align="center"><img src="docs/screenshots/light-document-detail.png" alt="Document Detail (Light)" width="220"><br><sub>Document Detail</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="docs/screenshots/light-editor.png" alt="Document Editor (Light)" width="220"><br><sub>Editor &amp; Markup</sub></td>
+      <td align="center"><img src="docs/screenshots/light-settings.png" alt="Settings (Light)" width="220"><br><sub>Settings</sub></td>
+      <td></td>
+    </tr>
+  </table>
+</details>
+
+## Download
+
+### SideStore / AltStore (Recommended)
+
+Add the **Bro Apps** source URL in **SideStore → Sources → `+`** (or **AltStore → Browse → Sources → `+`**):
 
 ```text
-project.yml                  XcodeGen spec (iOS 26.0, Swift 6.0)
-scripts/check.sh             Runs BroScannerTests (and UI tests) on an iOS 26+ simulator
-docs/decisions/              Architecture Decision Records (ADRs)
-docs/specs/                  Reviewed feature specifications
-src/App/
-  Layout/                    AppShell (Documents & Settings tabs)
-  Models/                    ScannedDocument, DocumentLibraryStore
-  Storage/                   DocumentFileStore, DocumentImageProcessor
-  Capture/                   VisionKit scanner, Camera, Files importer, QuickLook, Share sheet
-  Pages/                     Home (Documents), Detail, Editor, Settings
-  Shared/                    Indigo theme, thumbnails, appearance store, editorial components
-tests/
-  BroScannerTests/           Swift Testing unit test suite
+https://raw.githubusercontent.com/LTY526/bro-apps-repo/main/source.json
 ```
 
-## Development
+### Build from Source
 
-Regenerate the Xcode project after changing `project.yml` or adding/removing files:
+Regenerate the project if needed (`xcodegen generate`), open `bro-scanner.xcodeproj` in Xcode (Swift 6.0+ / iOS 26 SDK+), select your development team under **Signing & Capabilities**, and press **Run**.
+
+To build an unsigned Release `.ipa` locally:
 
 ```bash
-xcodegen generate
+./scripts/build-ipa.sh
 ```
 
-Run tests on an iOS 26+ simulator:
+> [!NOTE]
+> bro-scanner is 100% local-first with no cloud sync or backend server. Your scans and converted JPEG/PDF exports live directly in `Files › On My iPhone › bro-scanner › Scans/`.
 
-```bash
-./scripts/check.sh
-```
+## Documentation
+
+| Document | Description |
+| --- | --- |
+| [ADR 0001 — Repo & Workflow Bootstrap](docs/decisions/0001-repo-and-workflow-bootstrap.md) | Repository layout, `scripts/check.sh`, and Debug-only sample data gating |
+| [ADR 0002 — Async Storage & Disk Sync](docs/decisions/0002-async-storage-and-watcher-architecture.md) | Off-main-thread encoding, thumbnail caching, constant-FD watching, and rename-on-disk |
+| [ADR 0003 — Hybrid Editing & Markup](docs/decisions/0003-hybrid-markup-and-edit-composition.md) | Non-destructive original retention, QuickLook Markup inside Edit, and transform composition |
+| [Feature Specs](docs/specs/) | Reviewed acceptance specs for every engineered milestone |
+
+## How to Contribute
+
+Interested in contributing? Here are a couple of ways you can help:
+
+### 🐛 Reporting Bugs
+- Check existing issues before opening a new one.
+- Include your iOS version, app version, and clear reproduction steps.
+
+### 🚀 Submitting Pull Requests
+- Keep pull requests focused on a single feature or fix.
+- Run `./scripts/check.sh` to verify both `BroScannerTests` and `BroScannerUITests` pass before opening a PR.
+
+## Credits
+
+bro-scanner is built with:
+- [SwiftUI](https://developer.apple.com/xcode/swiftui/), [VisionKit](https://developer.apple.com/documentation/visionkit), [PDFKit](https://developer.apple.com/documentation/pdfkit), & [QuickLook](https://developer.apple.com/documentation/quicklook)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
