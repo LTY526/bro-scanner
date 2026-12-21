@@ -1,0 +1,592 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		004E1206C2B26C0190F5A232 /* RegistryTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 051AD41099008DB8B06FE045 /* RegistryTheme.swift */; };
+		0FB94B6C7EA57AA818ED3581 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CF01CA8B9D635A8EDB20391 /* HomeView.swift */; };
+		3A8F82DBD22EEFC1876E3E9E /* ScannedDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C740C6BF6810E32E4EEE9C /* ScannedDocument.swift */; };
+		5206F0EF9A02012C6172617C /* EditorialComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01697B25C859BB0692CCF88F /* EditorialComponents.swift */; };
+		5E61F74AF19550CC41F4C4C2 /* AppearanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2A1FB9E579BB5611ED53BF /* AppearanceStore.swift */; };
+		65DD6875CD7E079CBD8C9DB6 /* DocumentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B474AD261AB9B4DC1816BA /* DocumentDetailView.swift */; };
+		711199CC37F1E8B1A07A15B4 /* DocumentFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116DF2B36492EDD322767988 /* DocumentFileStore.swift */; };
+		87BA5D1C55EE2BA2D3F4B74F /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18614192B3E2CB8C62DB12A /* Haptics.swift */; };
+		8C58BBE7B2E7AEBE780CAFB0 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9140183229044C0DAC756CB8 /* Theme.swift */; };
+		9436C248BBC529E497C2004F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27B2DB30E72291DC75C73E40 /* SettingsView.swift */; };
+		95F39B916C2585A8E3993D88 /* DocumentLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */; };
+		B6094BED6313B15CE48535F4 /* BroScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC928D0988064671EA7972A2 /* BroScannerApp.swift */; };
+		C35CF440B638FEA09EDBCA6D /* DocumentEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */; };
+		C834C635F78C4EDE33A3AA04 /* DocumentCaptureHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331082B39E294B88299CF389 /* DocumentCaptureHelpers.swift */; };
+		CB9F481450CCCE41A28BDD94 /* AppShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382887FB71CEFFEC0E684D11 /* AppShell.swift */; };
+		E810B91457EDCA29FFB61460 /* DocumentThumbnailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E47786C24ADD11597B86A0 /* DocumentThumbnailView.swift */; };
+		E9FCB93102C409552ED8BC5D /* DocumentImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A011563B8923F27B74FA1F3 /* DocumentImageProcessor.swift */; };
+		EA78D6887AC6469B5E03D62A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 70EE3E92C15E8F7F0BE4EBD5 /* Assets.xcassets */; };
+		F093B94E13383AD5AA88E948 /* RegistryButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6923612732F3AD38817B9394 /* RegistryButtonStyle.swift */; };
+		F14C407C6B1C5F8E1FCF75D2 /* DocumentFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7738C8816437F15CA66270 /* DocumentFileStoreTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DAD47C6CEACCCA7F00234156 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7FAF5F4E130CA3D9448F0613 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 968DA8F31675061C3A7733B0;
+			remoteInfo = "bro-scanner";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		01697B25C859BB0692CCF88F /* EditorialComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorialComponents.swift; sourceTree = "<group>"; };
+		051AD41099008DB8B06FE045 /* RegistryTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistryTheme.swift; sourceTree = "<group>"; };
+		116DF2B36492EDD322767988 /* DocumentFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFileStore.swift; sourceTree = "<group>"; };
+		27B2DB30E72291DC75C73E40 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		331082B39E294B88299CF389 /* DocumentCaptureHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentCaptureHelpers.swift; sourceTree = "<group>"; };
+		382887FB71CEFFEC0E684D11 /* AppShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShell.swift; sourceTree = "<group>"; };
+		3A011563B8923F27B74FA1F3 /* DocumentImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentImageProcessor.swift; sourceTree = "<group>"; };
+		49E47786C24ADD11597B86A0 /* DocumentThumbnailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentThumbnailView.swift; sourceTree = "<group>"; };
+		66B474AD261AB9B4DC1816BA /* DocumentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentDetailView.swift; sourceTree = "<group>"; };
+		6923612732F3AD38817B9394 /* RegistryButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistryButtonStyle.swift; sourceTree = "<group>"; };
+		70EE3E92C15E8F7F0BE4EBD5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		84E651AEF2CB2C581FA1AFFA /* BroScannerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BroScannerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9140183229044C0DAC756CB8 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		9CF01CA8B9D635A8EDB20391 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentLibraryStore.swift; sourceTree = "<group>"; };
+		B18614192B3E2CB8C62DB12A /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		B8C740C6BF6810E32E4EEE9C /* ScannedDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannedDocument.swift; sourceTree = "<group>"; };
+		BD2A1FB9E579BB5611ED53BF /* AppearanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceStore.swift; sourceTree = "<group>"; };
+		C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentEditorView.swift; sourceTree = "<group>"; };
+		D729A7C5FE462DE2820331AD /* bro-scanner.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "bro-scanner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		DC928D0988064671EA7972A2 /* BroScannerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroScannerApp.swift; sourceTree = "<group>"; };
+		EE7738C8816437F15CA66270 /* DocumentFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFileStoreTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		14E3D9CB665E39AA757CFD87 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				BDE9AEE999F00C30533137A0 /* App */,
+			);
+			path = src;
+			sourceTree = "<group>";
+		};
+		256B701D6858EF8FB7B1C168 /* Editor */ = {
+			isa = PBXGroup;
+			children = (
+				C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */,
+			);
+			path = Editor;
+			sourceTree = "<group>";
+		};
+		40762CF0EB89F0CD4BE11109 /* Layout */ = {
+			isa = PBXGroup;
+			children = (
+				382887FB71CEFFEC0E684D11 /* AppShell.swift */,
+			);
+			path = Layout;
+			sourceTree = "<group>";
+		};
+		451EBF560832390692E66F0E = {
+			isa = PBXGroup;
+			children = (
+				14E3D9CB665E39AA757CFD87 /* src */,
+				646B86D0F3E3FED0714F0ADE /* tests */,
+				589E5D7092B861AB42355328 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		589E5D7092B861AB42355328 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D729A7C5FE462DE2820331AD /* bro-scanner.app */,
+				84E651AEF2CB2C581FA1AFFA /* BroScannerTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5A031765043E20080BABC932 /* Storage */ = {
+			isa = PBXGroup;
+			children = (
+				116DF2B36492EDD322767988 /* DocumentFileStore.swift */,
+				3A011563B8923F27B74FA1F3 /* DocumentImageProcessor.swift */,
+			);
+			path = Storage;
+			sourceTree = "<group>";
+		};
+		646B86D0F3E3FED0714F0ADE /* tests */ = {
+			isa = PBXGroup;
+			children = (
+				8159419CC5536B067578B528 /* BroScannerTests */,
+			);
+			path = tests;
+			sourceTree = "<group>";
+		};
+		7A0853CEF3DB3D1DD36C5AF5 /* Pages */ = {
+			isa = PBXGroup;
+			children = (
+				BBD4FD4EF1008E583377AE05 /* Detail */,
+				256B701D6858EF8FB7B1C168 /* Editor */,
+				F4E6520A0888E560718BAC4A /* Home */,
+				E342ACC82CF59FBBF73F0509 /* Settings */,
+			);
+			path = Pages;
+			sourceTree = "<group>";
+		};
+		8159419CC5536B067578B528 /* BroScannerTests */ = {
+			isa = PBXGroup;
+			children = (
+				EE7738C8816437F15CA66270 /* DocumentFileStoreTests.swift */,
+			);
+			path = BroScannerTests;
+			sourceTree = "<group>";
+		};
+		8B187245012CBA58B510CC4D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				BD2A1FB9E579BB5611ED53BF /* AppearanceStore.swift */,
+				49E47786C24ADD11597B86A0 /* DocumentThumbnailView.swift */,
+				01697B25C859BB0692CCF88F /* EditorialComponents.swift */,
+				B18614192B3E2CB8C62DB12A /* Haptics.swift */,
+				6923612732F3AD38817B9394 /* RegistryButtonStyle.swift */,
+				051AD41099008DB8B06FE045 /* RegistryTheme.swift */,
+				9140183229044C0DAC756CB8 /* Theme.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		9ADA2F24D632BAEE62043F9D /* Capture */ = {
+			isa = PBXGroup;
+			children = (
+				331082B39E294B88299CF389 /* DocumentCaptureHelpers.swift */,
+			);
+			path = Capture;
+			sourceTree = "<group>";
+		};
+		A39E1992BBFE7DC82351688A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */,
+				B8C740C6BF6810E32E4EEE9C /* ScannedDocument.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		BBD4FD4EF1008E583377AE05 /* Detail */ = {
+			isa = PBXGroup;
+			children = (
+				66B474AD261AB9B4DC1816BA /* DocumentDetailView.swift */,
+			);
+			path = Detail;
+			sourceTree = "<group>";
+		};
+		BDE9AEE999F00C30533137A0 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9ADA2F24D632BAEE62043F9D /* Capture */,
+				40762CF0EB89F0CD4BE11109 /* Layout */,
+				A39E1992BBFE7DC82351688A /* Models */,
+				7A0853CEF3DB3D1DD36C5AF5 /* Pages */,
+				BEF8666EC55D3E78E5222425 /* Resources */,
+				8B187245012CBA58B510CC4D /* Shared */,
+				5A031765043E20080BABC932 /* Storage */,
+				DC928D0988064671EA7972A2 /* BroScannerApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		BEF8666EC55D3E78E5222425 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				70EE3E92C15E8F7F0BE4EBD5 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		E342ACC82CF59FBBF73F0509 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				27B2DB30E72291DC75C73E40 /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		F4E6520A0888E560718BAC4A /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				9CF01CA8B9D635A8EDB20391 /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		82ED77C050A2F00327AEE6CA /* BroScannerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80DD2B28626903EF05A558D /* Build configuration list for PBXNativeTarget "BroScannerTests" */;
+			buildPhases = (
+				4ADA45E3080F20F9AD05EF92 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C7E945D9667AA666325F4A6D /* PBXTargetDependency */,
+			);
+			name = BroScannerTests;
+			packageProductDependencies = (
+			);
+			productName = BroScannerTests;
+			productReference = 84E651AEF2CB2C581FA1AFFA /* BroScannerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		968DA8F31675061C3A7733B0 /* bro-scanner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E91E52FCD00493CD7AB5DF3C /* Build configuration list for PBXNativeTarget "bro-scanner" */;
+			buildPhases = (
+				78A8C3DBAC28439D5E271203 /* Sources */,
+				840B6BBE9A1F0E3DA94A73B7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "bro-scanner";
+			packageProductDependencies = (
+			);
+			productName = "bro-scanner";
+			productReference = D729A7C5FE462DE2820331AD /* bro-scanner.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7FAF5F4E130CA3D9448F0613 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					82ED77C050A2F00327AEE6CA = {
+						ProvisioningStyle = Automatic;
+					};
+					968DA8F31675061C3A7733B0 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 06081C1DB1A73564D637F326 /* Build configuration list for PBXProject "bro-scanner" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 451EBF560832390692E66F0E;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 589E5D7092B861AB42355328 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				968DA8F31675061C3A7733B0 /* bro-scanner */,
+				82ED77C050A2F00327AEE6CA /* BroScannerTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		840B6BBE9A1F0E3DA94A73B7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EA78D6887AC6469B5E03D62A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4ADA45E3080F20F9AD05EF92 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F14C407C6B1C5F8E1FCF75D2 /* DocumentFileStoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		78A8C3DBAC28439D5E271203 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB9F481450CCCE41A28BDD94 /* AppShell.swift in Sources */,
+				5E61F74AF19550CC41F4C4C2 /* AppearanceStore.swift in Sources */,
+				B6094BED6313B15CE48535F4 /* BroScannerApp.swift in Sources */,
+				C834C635F78C4EDE33A3AA04 /* DocumentCaptureHelpers.swift in Sources */,
+				65DD6875CD7E079CBD8C9DB6 /* DocumentDetailView.swift in Sources */,
+				C35CF440B638FEA09EDBCA6D /* DocumentEditorView.swift in Sources */,
+				711199CC37F1E8B1A07A15B4 /* DocumentFileStore.swift in Sources */,
+				E9FCB93102C409552ED8BC5D /* DocumentImageProcessor.swift in Sources */,
+				95F39B916C2585A8E3993D88 /* DocumentLibraryStore.swift in Sources */,
+				E810B91457EDCA29FFB61460 /* DocumentThumbnailView.swift in Sources */,
+				5206F0EF9A02012C6172617C /* EditorialComponents.swift in Sources */,
+				87BA5D1C55EE2BA2D3F4B74F /* Haptics.swift in Sources */,
+				0FB94B6C7EA57AA818ED3581 /* HomeView.swift in Sources */,
+				F093B94E13383AD5AA88E948 /* RegistryButtonStyle.swift in Sources */,
+				004E1206C2B26C0190F5A232 /* RegistryTheme.swift in Sources */,
+				3A8F82DBD22EEFC1876E3E9E /* ScannedDocument.swift in Sources */,
+				9436C248BBC529E497C2004F /* SettingsView.swift in Sources */,
+				8C58BBE7B2E7AEBE780CAFB0 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C7E945D9667AA666325F4A6D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 968DA8F31675061C3A7733B0 /* bro-scanner */;
+			targetProxy = DAD47C6CEACCCA7F00234156 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		11AF7883C51472BECFFA9408 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = src/App/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios";
+				PRODUCT_MODULE_NAME = BroScanner;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		330DAAACA33542CF9E916142 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios.tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/bro-scanner.app/bro-scanner";
+			};
+			name = Debug;
+		};
+		55DEC4E26D33FBB0B8915A0C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios.tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/bro-scanner.app/bro-scanner";
+			};
+			name = Release;
+		};
+		6382B2454B2480E60B16E3EC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		BC30E07D066BF25E723A0D6E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = src/App/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios";
+				PRODUCT_MODULE_NAME = BroScanner;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FA128C6EAEA9E24B2C1D0A7E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		06081C1DB1A73564D637F326 /* Build configuration list for PBXProject "bro-scanner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6382B2454B2480E60B16E3EC /* Debug */,
+				FA128C6EAEA9E24B2C1D0A7E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A80DD2B28626903EF05A558D /* Build configuration list for PBXNativeTarget "BroScannerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				330DAAACA33542CF9E916142 /* Debug */,
+				55DEC4E26D33FBB0B8915A0C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E91E52FCD00493CD7AB5DF3C /* Build configuration list for PBXNativeTarget "bro-scanner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BC30E07D066BF25E723A0D6E /* Debug */,
+				11AF7883C51472BECFFA9408 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 7FAF5F4E130CA3D9448F0613 /* Project object */;
+}

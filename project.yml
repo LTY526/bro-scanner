@@ -1,0 +1,71 @@
+name: bro-scanner
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  minimumXcodeGenVersion: "2.44.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Automatic
+targets:
+  bro-scanner:
+    type: application
+    platform: iOS
+    sources:
+      - path: src/App
+        excludes:
+          - "**/*.md"
+          - "Info.plist"
+    info:
+      path: src/App/Info.plist
+      properties:
+        CFBundleDisplayName: bro-scanner
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.utilities
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSCameraUsageDescription: "Scan documents and take photos to save and convert."
+        NSPhotoLibraryUsageDescription: "Choose photos from your library to save and convert."
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.bro-scanner.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_MODULE_NAME: BroScanner
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+  BroScannerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - tests/BroScannerTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.bro-scanner.ios.tests
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: bro-scanner
+schemes:
+  bro-scanner:
+    build:
+      targets:
+        bro-scanner: all
+    test:
+      environmentVariables:
+        BRO_SCANNER_TEST_STORE: temporary
+      targets:
+        - name: BroScannerTests
+          parallelizable: false
+      gatherCoverageData: false
