@@ -156,13 +156,14 @@ struct ScannedPage: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: UUID
     var originalRelativePath: String
     var renderedRelativePath: String
+    var markupRelativePath: String? = nil
     var edit: PageEditSpec
     var byteSize: Int64
     var pixelWidth: Int
     var pixelHeight: Int
 
     var hasCustomRender: Bool {
-        renderedRelativePath != originalRelativePath || !edit.isDefault
+        markupRelativePath != nil || renderedRelativePath != originalRelativePath || !edit.isDefault
     }
 }
 

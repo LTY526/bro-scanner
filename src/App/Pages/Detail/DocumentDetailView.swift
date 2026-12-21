@@ -160,18 +160,9 @@ struct DocumentDetailView: View {
             }
         }
         .sheet(item: $quickLookPayload) { payload in
-            QuickLookPreviewSheet(payload: payload) { pageID, editedImage in
-                Task {
-                    do {
-                        try await library.saveNativeMarkupEdit(editedImage, forPageID: pageID, in: documentID)
-                        AppHaptics.success()
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            }
-            .ignoresSafeArea()
-            .interactiveDismissDisabled(true)
+            QuickLookPreviewSheet(payload: payload)
+                .ignoresSafeArea()
+                .interactiveDismissDisabled(true)
         }
         .sheet(item: $sharePayload) { payload in
             ActivityShareSheet(urls: payload.urls)
@@ -270,16 +261,6 @@ struct DocumentDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("detail.editButton")
-
-                Button {
-                    if let page = doc.pages[safe: currentPageIndex] {
-                        openQuickLookForPage(page)
-                    }
-                } label: {
-                    DocumentActionButtonLabel(title: "Markup", systemImage: "pencil.tip.crop.circle")
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("detail.markupButton")
 
                 Menu {
                     if DocumentCaptureCapability.isDocumentScannerSupported {
@@ -572,7 +553,7 @@ struct DocumentDetailView: View {
             errorMessage = "This page file is missing in Files."
             return
         }
-        quickLookPayload = QuickLookPayload(urls: [url], editablePageID: page.id)
+        quickLookPayload = QuickLookPayload(urls: [url])
     }
 }
 

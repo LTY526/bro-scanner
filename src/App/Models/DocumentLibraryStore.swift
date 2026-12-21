@@ -163,11 +163,15 @@ final class DocumentLibraryStore {
         try persist()
     }
 
-    func savePageEdits(_ pages: [ScannedPage], for documentID: UUID) async throws {
+    func savePageEdits(
+        _ pages: [ScannedPage],
+        pendingMarkupImages: [UUID: UIImage] = [:],
+        for documentID: UUID
+    ) async throws {
         guard let current = document(id: documentID) else { return }
         let store = fileStore
         let updated = try await Task.detached(priority: .userInitiated) {
-            try store.applyPageEdits(pages, to: current)
+            try store.applyPageEdits(pages, pendingMarkupImages: pendingMarkupImages, to: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
         documents[index] = updated
