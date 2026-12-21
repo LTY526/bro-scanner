@@ -378,6 +378,80 @@ struct DocumentImageProcessor: Sendable {
 
         return [page1, page2]
     }
+
+    static func generateLandscapeSamplePage(title: String = "Accreditation Certificate") -> UIImage {
+        let size = CGSize(width: 1754, height: 1240)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+
+        let indigoHeader = UIColor(red: 0.17, green: 0.15, blue: 0.42, alpha: 1)
+        let indigoAccent = UIColor(red: 0.26, green: 0.22, blue: 0.79, alpha: 1)
+
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            UIColor(red: 0.985, green: 0.986, blue: 0.995, alpha: 1).setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+
+            indigoHeader.setStroke()
+            cg.setLineWidth(14)
+            cg.stroke(CGRect(x: 64, y: 64, width: size.width - 128, height: size.height - 128))
+
+            indigoAccent.withAlphaComponent(0.25).setStroke()
+            cg.setLineWidth(4)
+            cg.stroke(CGRect(x: 92, y: 92, width: size.width - 184, height: size.height - 184))
+
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+
+            let badgeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: 28, weight: .bold),
+                .foregroundColor: indigoAccent,
+                .paragraphStyle: paragraph
+            ]
+            NSString(string: "OFFICIAL RECORD  •  LANDSCAPE DOCUMENT")
+                .draw(in: CGRect(x: 160, y: 210, width: size.width - 320, height: 48), withAttributes: badgeAttrs)
+
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 66, weight: .bold),
+                .foregroundColor: indigoHeader,
+                .paragraphStyle: paragraph
+            ]
+            NSString(string: title)
+                .draw(in: CGRect(x: 160, y: 310, width: size.width - 320, height: 100), withAttributes: titleAttrs)
+
+            let bodyAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 34, weight: .regular),
+                .foregroundColor: UIColor(white: 0.22, alpha: 1),
+                .paragraphStyle: paragraph
+            ]
+            NSString(string: "This certifies full compliance with local-first archival standards\nfor multi-format JPEG and PDF document scanning on iOS.")
+                .draw(in: CGRect(x: 200, y: 490, width: size.width - 400, height: 140), withAttributes: bodyAttrs)
+
+            let sealRect = CGRect(x: size.width - 390, y: size.height - 390, width: 200, height: 200)
+            indigoAccent.withAlphaComponent(0.14).setFill()
+            cg.fillEllipse(in: sealRect)
+            indigoAccent.setStroke()
+            cg.setLineWidth(6)
+            cg.strokeEllipse(in: sealRect)
+
+            let sealAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 28, weight: .bold),
+                .foregroundColor: indigoAccent,
+                .paragraphStyle: paragraph
+            ]
+            NSString(string: "VERIFIED")
+                .draw(in: CGRect(x: sealRect.minX, y: sealRect.midY - 18, width: sealRect.width, height: 40), withAttributes: sealAttrs)
+
+            UIColor(white: 0.72, alpha: 1).setFill()
+            cg.fill(CGRect(x: 180, y: 950, width: 420, height: 4))
+            let sigAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 26, weight: .medium),
+                .foregroundColor: UIColor(white: 0.42, alpha: 1)
+            ]
+            NSString(string: "Authorized Registrar").draw(at: CGPoint(x: 180, y: 970), withAttributes: sigAttrs)
+        }
+    }
     #endif
 
     private static func pdfPageSize(for image: UIImage) -> CGSize {

@@ -50,6 +50,17 @@
                ReferencedContainer = "container:bro-scanner.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "48F6523235185774FC7C971A"
+               BuildableName = "BroScannerUITests.xctest"
+               BlueprintName = "BroScannerUITests"
+               ReferencedContainer = "container:bro-scanner.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

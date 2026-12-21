@@ -608,6 +608,8 @@ private struct ScanSummaryCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.heroCard")
     }
 }
 
