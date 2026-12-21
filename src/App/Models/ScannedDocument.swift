@@ -340,3 +340,40 @@ enum DocumentSortOrder: String, CaseIterable, Identifiable {
         }
     }
 }
+
+enum DocumentLibraryQuery {
+    static func filterAndSort(
+        _ documents: [ScannedDocument],
+        searchText: String,
+        sortField: DocumentSortField,
+        sortOrder: DocumentSortOrder
+    ) -> [ScannedDocument] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered: [ScannedDocument]
+        if query.isEmpty {
+            filtered = documents
+        } else {
+            filtered = documents.filter { doc in
+                doc.title.localizedCaseInsensitiveContains(query)
+                    || doc.notes.localizedCaseInsensitiveContains(query)
+                    || doc.conversions.contains { $0.format.displayName.localizedCaseInsensitiveContains(query) }
+            }
+        }
+
+        return filtered.sorted { lhs, rhs in
+            let ascending: Bool
+            switch sortField {
+            case .date:
+                ascending = lhs.createdAt < rhs.createdAt
+            case .name:
+                let comparison = lhs.title.localizedStandardCompare(rhs.title)
+                if comparison == .orderedSame {
+                    ascending = lhs.createdAt < rhs.createdAt
+                } else {
+                    ascending = comparison == .orderedAscending
+                }
+            }
+            return sortOrder == .ascending ? ascending : !ascending
+        }
+    }
+}
