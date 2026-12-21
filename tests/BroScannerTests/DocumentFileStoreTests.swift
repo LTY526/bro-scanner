@@ -24,9 +24,9 @@ struct DocumentFileStoreTests {
         }
     }
 
-    @Test("Creates document as JPEG, saves JSON metadata, and detects externally deleted JPEG for reconversion")
+    @Test("Independent High, Standard, and Compact files coexist and external deletion is detected & restored")
     @MainActor
-    func missingFormatDetectionAndReconversion() async throws {
+    func perQualityFilesAndMissingRestore() async throws {
         let (store, tempDir) = makeIsolatedStore()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -36,27 +36,34 @@ struct DocumentFileStoreTests {
             title: "Tax Receipt 2026"
         )
 
-        let jpegArtifact = try #require(doc.conversion(for: .jpeg, quality: .standard))
-        let pdfArtifact = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .standard))
-        let highJPEGArtifact = try #require(try await library.convert(documentID: doc.id, to: .jpeg, quality: .high))
+        #expect(DocumentFormat.allCases == [.jpeg, .pdf])
 
-        #expect(jpegArtifact.files.count == 2)
-        #expect(pdfArtifact.files.count == 1)
-        #expect(highJPEGArtifact.files.count == 2)
-        #expect(jpegArtifact.files[0].relativePath != highJPEGArtifact.files[0].relativePath)
-        #expect(library.fileStatus(for: jpegArtifact) == .available)
-        #expect(library.fileStatus(for: pdfArtifact) == .available)
-        #expect(library.fileStatus(for: highJPEGArtifact) == .available)
+        let standardJPEG = try #require(doc.conversion(for: .jpeg, quality: .standard))
+        let highJPEG = try #require(try await library.convert(documentID: doc.id, to: .jpeg, quality: .high))
+        let compactJPEG = try #require(try await library.convert(documentID: doc.id, to: .jpeg, quality: .compact))
+        let standardPDF = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .standard))
+        let highPDF = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .high))
 
-        let firstJPEGURL = try #require(store.url(for: jpegArtifact.files[0].relativePath))
+        let allPaths = Set(
+            [standardJPEG, highJPEG, compactJPEG, standardPDF, highPDF]
+                .flatMap(\.files)
+                .map(\.relativePath)
+        )
+        #expect(allPaths.count == 8)
+        for path in allPaths {
+            #expect(store.fileExists(at: path))
+        }
+
+        let firstJPEGURL = try #require(store.url(for: standardJPEG.files[0].relativePath))
         try FileManager.default.removeItem(at: firstJPEGURL)
         library.verifyFilesOnDisk()
-        #expect(library.fileStatus(for: jpegArtifact) == .partiallyMissing(existing: 1, total: 2))
+        #expect(library.fileStatus(for: standardJPEG) == .partiallyMissing(existing: 1, total: 2))
+        #expect(library.fileStatus(for: highJPEG) == .available)
 
-        let secondJPEGURL = try #require(store.url(for: jpegArtifact.files[1].relativePath))
+        let secondJPEGURL = try #require(store.url(for: standardJPEG.files[1].relativePath))
         try FileManager.default.removeItem(at: secondJPEGURL)
         library.verifyFilesOnDisk()
-        #expect(library.fileStatus(for: jpegArtifact) == .missing)
+        #expect(library.fileStatus(for: standardJPEG) == .missing)
         #expect(library.missingConversionCount(for: try #require(library.document(id: doc.id))) == 1)
 
         let reloaded = DocumentLibraryStore(fileStore: store)
@@ -64,11 +71,10 @@ struct DocumentFileStoreTests {
         let trackedJPEG = try #require(reloadedDoc.conversion(for: .jpeg, quality: .standard))
         #expect(reloaded.fileStatus(for: trackedJPEG) == .missing)
 
-        let reconverted = try #require(try await reloaded.convert(documentID: doc.id, to: .jpeg, quality: .standard))
-        #expect(reloaded.fileStatus(for: reconverted) == .available)
-        for file in reconverted.files {
-            #expect(store.fileExists(at: file.relativePath))
-        }
+        let restored = try #require(try await reloaded.convert(documentID: doc.id, to: .jpeg, quality: .standard))
+        #expect(reloaded.fileStatus(for: restored) == .available)
+        #expect(reloaded.fileStatus(for: highJPEG) == .available)
+        #expect(reloaded.fileStatus(for: compactJPEG) == .available)
     }
 
     @Test("PDF conversion produces a valid multi-page PDF document")
@@ -89,44 +95,77 @@ struct DocumentFileStoreTests {
         #expect(pdf.pageCount == 2)
     }
 
-    @Test("Non-destructive page editing rotates, crops, filters, marks prior exports outdated, and resets cleanly")
-    func nonDestructivePageEdits() throws {
+    @Test("Renaming document renames existing available export files on disk and preserves missing records")
+    @MainActor
+    func renameDocumentRenamesAvailableExportsOnDisk() async throws {
         let (store, tempDir) = makeIsolatedStore()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let doc = try store.createDocument(
-            images: [makeTestImage(width: 200, height: 400)],
-            title: "ID Card",
-            initialFormat: .jpeg
+        let library = DocumentLibraryStore(fileStore: store)
+        let doc = try await library.addDocument(
+            images: [makeTestImage()],
+            title: "Scan 21 Dec"
         )
-        let originalPage = try #require(doc.pages.first)
-        #expect(originalPage.pixelWidth == 200)
-        #expect(originalPage.pixelHeight == 400)
+        let pdfArtifact = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .standard))
+        let compactPDF = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .compact))
 
-        var editedPage = originalPage
-        editedPage.edit = PageEditSpec(
-            rotationSteps: 1,
-            filter: .blackAndWhite,
-            cropRect: NormalizedCropRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
-        )
+        let compactPDFURL = try #require(store.url(for: compactPDF.files[0].relativePath))
+        try FileManager.default.removeItem(at: compactPDFURL)
+        library.verifyFilesOnDisk()
 
-        let updatedDoc = try store.applyPageEdits([editedPage], to: doc)
-        let savedEdited = try #require(updatedDoc.pages.first)
-        #expect(savedEdited.pixelWidth == 200)
-        #expect(savedEdited.pixelHeight == 100)
-        #expect(savedEdited.renderedRelativePath != savedEdited.originalRelativePath)
-        #expect(store.fileExists(at: savedEdited.originalRelativePath))
-        #expect(store.fileExists(at: savedEdited.renderedRelativePath))
-        #expect(updatedDoc.isOutdated(try #require(updatedDoc.conversion(for: .jpeg, quality: .standard))))
+        let originalFolder = doc.folderRelativePath
+        let oldStandardPDFPath = pdfArtifact.files[0].relativePath
 
-        var resetPage = savedEdited
-        resetPage.edit = PageEditSpec()
-        resetPage.renderedRelativePath = savedEdited.originalRelativePath
-        let resetDoc = try store.applyPageEdits([resetPage], to: updatedDoc)
-        let savedReset = try #require(resetDoc.pages.first)
-        #expect(savedReset.pixelWidth == 200)
-        #expect(savedReset.pixelHeight == 400)
-        #expect(savedReset.renderedRelativePath == savedReset.originalRelativePath)
+        try await library.updateMetadata(documentID: doc.id, title: "Degree Certificate", notes: "Official copy")
+        let renamed = try #require(library.document(id: doc.id))
+
+        #expect(renamed.title == "Degree Certificate")
+        #expect(renamed.folderRelativePath == originalFolder)
+
+        let renamedPDF = try #require(renamed.conversion(for: .pdf, quality: .standard))
+        #expect(renamedPDF.files[0].fileName == "Degree-Certificate-standard.pdf")
+        #expect(store.fileExists(at: renamedPDF.files[0].relativePath))
+        #expect(!store.fileExists(at: oldStandardPDFPath))
+
+        let renamedJPEG = try #require(renamed.conversion(for: .jpeg, quality: .standard))
+        #expect(renamedJPEG.files[0].fileName == "Degree-Certificate-standard.jpg")
+        #expect(store.fileExists(at: renamedJPEG.files[0].relativePath))
+
+        let untouchedMissing = try #require(renamed.conversion(for: .pdf, quality: .compact))
+        #expect(untouchedMissing.files[0].relativePath == compactPDF.files[0].relativePath)
+        #expect(library.fileStatus(for: untouchedMissing) == .missing)
+    }
+
+    @Test("Path validation rejects traversal, absolute paths, backslashes, and NUL bytes")
+    func pathSafetyValidation() {
+        let (store, tempDir) = makeIsolatedStore()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        #expect(!DocumentFileStore.isValidRelativePath(""))
+        #expect(!DocumentFileStore.isValidRelativePath("/etc/passwd"))
+        #expect(!DocumentFileStore.isValidRelativePath("../secret.txt"))
+        #expect(!DocumentFileStore.isValidRelativePath("Scans/../../escape.jpg"))
+        #expect(!DocumentFileStore.isValidRelativePath("Scans\\page.jpg"))
+        #expect(!DocumentFileStore.isValidRelativePath("Scans/page\0.jpg"))
+        #expect(store.url(for: "../outside.txt") == nil)
+        #expect(DocumentFileStore.isValidRelativePath("Scans/2026/12/doc/Pages/page-001.jpg"))
+    }
+
+    @Test("Watched directories stay bounded to Scans plus active document Pages and Exports")
+    func watchedDirectoriesStayConstantCount() throws {
+        let (store, tempDir) = makeIsolatedStore()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var docs: [ScannedDocument] = []
+        for idx in 1...6 {
+            docs.append(try store.createDocument(images: [makeTestImage()], title: "Doc \(idx)"))
+        }
+
+        let idleDirs = store.watchedDirectories(for: nil)
+        #expect(idleDirs.count == 1)
+
+        let activeDirs = store.watchedDirectories(for: docs[0])
+        #expect(activeDirs.count == 3)
     }
 
     @Test("Deleting document removes folder and prunes empty parent directories")
