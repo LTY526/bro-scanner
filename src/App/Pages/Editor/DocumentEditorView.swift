@@ -2,16 +2,27 @@ import SwiftUI
 import UIKit
 
 struct DocumentEditorView: View {
+    private enum PreviewState {
+        case loading
+        case loaded(UIImage)
+        case missingSource
+    }
+
     let document: ScannedDocument
 
     @Environment(DocumentLibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
 
     @State private var draftPages: [ScannedPage]
+    @State private var pendingMarkupImages: [UUID: UIImage] = [:]
+    @State private var markupRevision = 0
     @State private var selectedPageIndex: Int = 0
-    @State private var previewImage: UIImage?
+    @State private var previewState: PreviewState = .loading
     @State private var isCropping = false
+    @State private var isPreparingMarkup = false
     @State private var isSaving = false
+    @State private var markupPayload: QuickLookPayload?
+    @State private var markupTempURL: URL?
     @State private var errorMessage: String?
 
     init(document: ScannedDocument) {
@@ -22,6 +33,11 @@ struct DocumentEditorView: View {
     private var activePage: ScannedPage? {
         guard draftPages.indices.contains(selectedPageIndex) else { return nil }
         return draftPages[selectedPageIndex]
+    }
+
+    private var activePageHasCustomEdits: Bool {
+        guard let page = activePage else { return false }
+        return page.hasCustomRender || pendingMarkupImages[page.id] != nil
     }
 
     var body: some View {
@@ -44,7 +60,8 @@ struct DocumentEditorView: View {
                             .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                     )
 
-                if let previewImage {
+                switch previewState {
+                case .loaded(let previewImage):
                     GeometryReader { geo in
                         let imageRect = fittedRect(for: previewImage.size, in: geo.size.insetBy(16))
                         ZStack {
@@ -68,7 +85,32 @@ struct DocumentEditorView: View {
                             }
                         }
                     }
-                } else {
+
+                case .missingSource:
+                    VStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.orange)
+                        Text("Source page missing in Files")
+                            .font(.subheadline.weight(.semibold))
+                        Text("This page’s file was removed from Files and can’t be edited.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 240)
+                        if draftPages.count > 1 {
+                            Button("Remove Page", role: .destructive) {
+                                deleteSelectedPage()
+                            }
+                            .buttonStyle(.registryOutline)
+                            .controlSize(.small)
+                            .padding(.top, 4)
+                        }
+                    }
+                    .padding(20)
+                    .accessibilityIdentifier("editor.missingSource")
+
+                case .loading:
                     VStack(spacing: 8) {
                         ProgressView()
                             .tint(Color.scanAccent)
@@ -96,6 +138,21 @@ struct DocumentEditorView: View {
         .task(id: previewTaskID) {
             await renderActivePreview()
         }
+        .sheet(item: $markupPayload, onDismiss: cleanupMarkupTempFile) { payload in
+            QuickLookPreviewSheet(payload: payload) { pageID, editedImage in
+                pendingMarkupImages[pageID] = editedImage
+                if let index = draftPages.firstIndex(where: { $0.id == pageID }) {
+                    draftPages[index].edit = PageEditSpec()
+                }
+                markupRevision &+= 1
+                AppHaptics.success()
+            }
+            .ignoresSafeArea()
+            .interactiveDismissDisabled(true)
+        }
+        .onDisappear {
+            cleanupMarkupTempFile()
+        }
         .alert("Couldn’t save edits", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -110,7 +167,7 @@ struct DocumentEditorView: View {
         guard let page = activePage else { return "none" }
         // Show the uncropped rotated+filtered base while dragging crop handles so the overlay aligns cleanly.
         let cropTag = isCropping ? "cropping" : "\(page.edit.cropRect?.x ?? 0)-\(page.edit.cropRect?.y ?? 0)-\(page.edit.cropRect?.width ?? 1)-\(page.edit.cropRect?.height ?? 1)"
-        return "\(page.id.uuidString)-\(page.renderedRelativePath)-\(page.edit.normalizedRotationSteps)-\(page.edit.filter.rawValue)-\(cropTag)"
+        return "\(page.id.uuidString)-\(page.renderedRelativePath)-\(page.markupRelativePath ?? "none")-\(markupRevision)-\(page.edit.normalizedRotationSteps)-\(page.edit.filter.rawValue)-\(cropTag)"
     }
 
     private var pageStrip: some View {
@@ -154,7 +211,12 @@ struct DocumentEditorView: View {
     }
 
     private func controlsCard(for page: ScannedPage) -> some View {
-        VStack(spacing: 12) {
+        let canEditPage: Bool = {
+            if case .loaded = previewState { return true }
+            return false
+        }()
+
+        return VStack(spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(PageFilter.allCases) { filter in
@@ -180,6 +242,7 @@ struct DocumentEditorView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .disabled(!canEditPage)
                     }
                 }
             }
@@ -191,20 +254,35 @@ struct DocumentEditorView: View {
                     AppHaptics.selection()
                     draftPages[selectedPageIndex].edit.rotationSteps -= 1
                 }
+                .disabled(!canEditPage)
 
                 editorActionButton(title: "Rotate R", systemImage: "rotate.right") {
                     AppHaptics.selection()
                     draftPages[selectedPageIndex].edit.rotationSteps += 1
                 }
+                .disabled(!canEditPage)
 
                 editorActionButton(
-                    title: isCropping ? "Done Crop" : "Crop",
+                    title: isCropping ? "Done" : "Crop",
                     systemImage: "crop",
                     highlighted: isCropping || page.edit.cropRect != nil
                 ) {
                     AppHaptics.selection()
                     isCropping.toggle()
                 }
+                .disabled(!canEditPage)
+
+                editorActionButton(
+                    title: "Markup",
+                    systemImage: "pencil.tip.crop.circle",
+                    highlighted: pendingMarkupImages[page.id] != nil || page.markupRelativePath != nil
+                ) {
+                    AppHaptics.selection()
+                    isCropping = false
+                    openMarkupForActivePage()
+                }
+                .disabled(!canEditPage || isPreparingMarkup)
+                .accessibilityIdentifier("editor.markupButton")
 
                 if draftPages.count > 1 {
                     Menu {
@@ -237,13 +315,17 @@ struct DocumentEditorView: View {
                     }
                 }
 
-                if page.hasCustomRender {
+                if activePageHasCustomEdits {
                     editorActionButton(title: "Reset", systemImage: "arrow.counterclockwise") {
                         AppHaptics.selection()
                         isCropping = false
+                        pendingMarkupImages.removeValue(forKey: page.id)
+                        draftPages[selectedPageIndex].markupRelativePath = nil
                         draftPages[selectedPageIndex].edit = PageEditSpec()
                         draftPages[selectedPageIndex].renderedRelativePath = page.originalRelativePath
+                        markupRevision &+= 1
                     }
+                    .accessibilityIdentifier("editor.resetButton")
                 }
             }
         }
@@ -264,6 +346,7 @@ struct DocumentEditorView: View {
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(highlighted ? Color.scanOnAccent : .primary)
             .frame(maxWidth: .infinity)
@@ -286,35 +369,111 @@ struct DocumentEditorView: View {
 
     private func deleteSelectedPage() {
         guard draftPages.count > 1, draftPages.indices.contains(selectedPageIndex) else { return }
+        let removedID = draftPages[selectedPageIndex].id
+        pendingMarkupImages.removeValue(forKey: removedID)
         draftPages.remove(at: selectedPageIndex)
         selectedPageIndex = min(selectedPageIndex, draftPages.count - 1)
         isCropping = false
         AppHaptics.selection()
     }
 
+    private func openMarkupForActivePage() {
+        guard let page = activePage else { return }
+        let pendingImage = pendingMarkupImages[page.id]
+        let basePath = page.markupRelativePath ?? page.originalRelativePath
+        let baseURL = library.fileStore.url(for: basePath)
+        let spec = page.edit
+
+        isPreparingMarkup = true
+        Task {
+            defer { isPreparingMarkup = false }
+            let tempURL: URL? = await Task.detached(priority: .userInitiated) {
+                let sourceImage: UIImage?
+                if let pendingImage {
+                    sourceImage = pendingImage
+                } else if let baseURL {
+                    sourceImage = UIImage(contentsOfFile: baseURL.path)
+                } else {
+                    sourceImage = nil
+                }
+                guard let sourceImage else { return nil }
+                let prepared = spec.isDefault
+                    ? sourceImage
+                    : DocumentImageProcessor.applyEdit(spec, to: sourceImage)
+                guard let data = try? DocumentImageProcessor.encodeImage(prepared, format: .jpeg, quality: .high) else {
+                    return nil
+                }
+                let url = URL.temporaryDirectory.appending(path: "bro-scanner-markup-\(UUID().uuidString).jpg")
+                do {
+                    try data.write(to: url, options: [.atomic])
+                    return url
+                } catch {
+                    return nil
+                }
+            }.value
+
+            guard let tempURL else {
+                errorMessage = "Couldn’t prepare this page for Markup."
+                return
+            }
+            cleanupMarkupTempFile()
+            markupTempURL = tempURL
+            markupPayload = QuickLookPayload(urls: [tempURL], editablePageID: page.id)
+        }
+    }
+
+    private func cleanupMarkupTempFile() {
+        if let markupTempURL {
+            try? FileManager.default.removeItem(at: markupTempURL)
+            self.markupTempURL = nil
+        }
+    }
+
     private func renderActivePreview() async {
         guard let page = activePage else {
-            previewImage = nil
+            previewState = .missingSource
             return
         }
-        let useRenderedDirectly = page.edit.isDefault && page.renderedRelativePath != page.originalRelativePath
-        let targetPath = useRenderedDirectly ? page.renderedRelativePath : page.originalRelativePath
-        guard let sourceURL = library.fileStore.url(for: targetPath) else {
-            previewImage = nil
-            return
-        }
+
+        let pendingImage = pendingMarkupImages[page.id]
+        let basePath = page.markupRelativePath ?? page.originalRelativePath
+        let baseURL = library.fileStore.url(for: basePath)
+        let fallbackURL = library.fileStore.url(for: page.originalRelativePath)
         let spec = isCropping
             ? PageEditSpec(rotationSteps: page.edit.rotationSteps, filter: page.edit.filter, cropRect: nil)
             : page.edit
 
+        if pendingImage == nil {
+            let exists = (baseURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+                || (fallbackURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+            guard exists else {
+                previewState = .missingSource
+                return
+            }
+        }
+
         let rendered = await Task.detached(priority: .userInitiated) {
-            guard let source = UIImage(contentsOfFile: sourceURL.path) else { return nil as UIImage? }
+            let source: UIImage?
+            if let pendingImage {
+                source = pendingImage
+            } else if let baseURL, let img = UIImage(contentsOfFile: baseURL.path) {
+                source = img
+            } else if let fallbackURL, let img = UIImage(contentsOfFile: fallbackURL.path) {
+                source = img
+            } else {
+                source = nil
+            }
+            guard let source else { return nil as UIImage? }
             let previewBase = DocumentImageProcessor.downscaledImage(source, maxDimension: 1200)
-            return useRenderedDirectly ? previewBase : DocumentImageProcessor.applyEdit(spec, to: previewBase)
+            return DocumentImageProcessor.applyEdit(spec, to: previewBase)
         }.value
 
         guard !Task.isCancelled else { return }
-        previewImage = rendered
+        if let rendered {
+            previewState = .loaded(rendered)
+        } else {
+            previewState = .missingSource
+        }
     }
 
     private func saveChanges() {
@@ -322,7 +481,11 @@ struct DocumentEditorView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await library.savePageEdits(draftPages, for: document.id)
+                try await library.savePageEdits(
+                    draftPages,
+                    pendingMarkupImages: pendingMarkupImages,
+                    for: document.id
+                )
                 AppHaptics.success()
                 dismiss()
             } catch {

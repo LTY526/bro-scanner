@@ -287,6 +287,7 @@ struct DocumentFileStore: Sendable {
 
     func applyPageEdits(
         _ editedPages: [ScannedPage],
+        pendingMarkupImages: [UUID: UIImage] = [:],
         to document: ScannedDocument,
         date: Date = .now
     ) throws -> ScannedDocument {
@@ -298,7 +299,10 @@ struct DocumentFileStore: Sendable {
 
         for page in document.pages where removedIDs.contains(page.id) {
             removeFile(at: page.originalRelativePath)
-            if page.renderedRelativePath != page.originalRelativePath {
+            if let markupPath = page.markupRelativePath, markupPath != page.originalRelativePath {
+                removeFile(at: markupPath)
+            }
+            if page.renderedRelativePath != page.originalRelativePath && page.renderedRelativePath != page.markupRelativePath {
                 removeFile(at: page.renderedRelativePath)
             }
         }
@@ -308,37 +312,63 @@ struct DocumentFileStore: Sendable {
 
         for var page in editedPages {
             let previous = document.pages.first { $0.id == page.id }
-            let resetToOriginal = page.edit.isDefault && page.renderedRelativePath == page.originalRelativePath && previous?.renderedRelativePath != page.originalRelativePath
-            if resetToOriginal, let prevPath = previous?.renderedRelativePath, prevPath != page.originalRelativePath {
-                removeFile(at: prevPath)
+            let hasNewMarkup = pendingMarkupImages[page.id] != nil
+
+            if let markupImage = pendingMarkupImages[page.id] {
+                try autoreleasepool {
+                    let normalized = DocumentImageProcessor.downscaledImage(markupImage, maxDimension: ExportQuality.high.maxPixelDimension)
+                    let markupData = try DocumentImageProcessor.encodeImage(normalized, format: .jpeg, quality: .high)
+                    let shortID = Self.shortID(page.id)
+                    let markupRelative = "\(document.folderRelativePath)/Pages/markup-\(shortID).jpg"
+                    try writeFile(markupData, to: markupRelative)
+                    page.markupRelativePath = markupRelative
+                }
+            } else if page.markupRelativePath == nil,
+                      let oldMarkup = previous?.markupRelativePath,
+                      oldMarkup != page.originalRelativePath {
+                removeFile(at: oldMarkup)
             }
-            let needsRerender = previous?.edit != page.edit || !fileExists(at: page.renderedRelativePath) || resetToOriginal
+
+            let baseRelative = page.markupRelativePath ?? page.originalRelativePath
+            let resetToOriginal = page.edit.isDefault
+                && page.markupRelativePath == nil
+                && previous?.renderedRelativePath != page.originalRelativePath
+
+            let needsRerender = hasNewMarkup
+                || previous?.edit != page.edit
+                || previous?.markupRelativePath != page.markupRelativePath
+                || !fileExists(at: page.renderedRelativePath)
+                || resetToOriginal
 
             if needsRerender {
                 try autoreleasepool {
-                    guard let originalURL = url(for: page.originalRelativePath),
-                          let originalImage = UIImage(contentsOfFile: originalURL.path) else {
+                    guard let baseURL = url(for: baseRelative),
+                          let baseImage = UIImage(contentsOfFile: baseURL.path) else {
                         throw DocumentFileStoreError.missingSourcePage
                     }
-                    let renderedImage = DocumentImageProcessor.applyEdit(page.edit, to: originalImage)
-                    let renderedData = try DocumentImageProcessor.encodeImage(renderedImage, format: .jpeg, quality: .high)
 
-                    let renderedRelative: String
+                    let oldRendered = previous?.renderedRelativePath
                     if page.edit.isDefault {
-                        if page.renderedRelativePath != page.originalRelativePath {
-                            removeFile(at: page.renderedRelativePath)
+                        if let oldRendered,
+                           oldRendered != page.originalRelativePath,
+                           oldRendered != page.markupRelativePath {
+                            removeFile(at: oldRendered)
                         }
-                        renderedRelative = page.originalRelativePath
-                        page.byteSize = Int64((try? Data(contentsOf: originalURL).count) ?? renderedData.count)
+                        page.renderedRelativePath = baseRelative
+                        page.byteSize = Int64((try? Data(contentsOf: baseURL).count) ?? 0)
+                        page.pixelWidth = Int((baseImage.size.width * baseImage.scale).rounded())
+                        page.pixelHeight = Int((baseImage.size.height * baseImage.scale).rounded())
                     } else {
+                        let renderedImage = DocumentImageProcessor.applyEdit(page.edit, to: baseImage)
+                        let renderedData = try DocumentImageProcessor.encodeImage(renderedImage, format: .jpeg, quality: .high)
                         let shortID = Self.shortID(page.id)
-                        renderedRelative = "\(document.folderRelativePath)/Pages/edited-\(shortID).jpg"
+                        let renderedRelative = "\(document.folderRelativePath)/Pages/edited-\(shortID).jpg"
                         try writeFile(renderedData, to: renderedRelative)
+                        page.renderedRelativePath = renderedRelative
                         page.byteSize = Int64(renderedData.count)
+                        page.pixelWidth = Int((renderedImage.size.width * renderedImage.scale).rounded())
+                        page.pixelHeight = Int((renderedImage.size.height * renderedImage.scale).rounded())
                     }
-                    page.renderedRelativePath = renderedRelative
-                    page.pixelWidth = Int((renderedImage.size.width * renderedImage.scale).rounded())
-                    page.pixelHeight = Int((renderedImage.size.height * renderedImage.scale).rounded())
                 }
             }
             finalPages.append(page)
@@ -360,22 +390,9 @@ struct DocumentFileStore: Sendable {
         guard let index = document.pages.firstIndex(where: { $0.id == pageID }) else {
             return document
         }
-
-        let normalized = DocumentImageProcessor.downscaledImage(editedImage, maxDimension: ExportQuality.high.maxPixelDimension)
-        let data = try DocumentImageProcessor.encodeImage(normalized, format: .jpeg, quality: .high)
-
-        let shortID = Self.shortID(pageID)
-        let renderedRelative = "\(document.folderRelativePath)/Pages/edited-\(shortID).jpg"
-        try writeFile(data, to: renderedRelative)
-
-        var updated = document
-        updated.pages[index].renderedRelativePath = renderedRelative
-        updated.pages[index].byteSize = Int64(data.count)
-        updated.pages[index].pixelWidth = Int((normalized.size.width * normalized.scale).rounded())
-        updated.pages[index].pixelHeight = Int((normalized.size.height * normalized.scale).rounded())
-        updated.revision += 1
-        updated.updatedAt = date
-        return updated
+        var pages = document.pages
+        pages[index].edit = PageEditSpec()
+        return try applyPageEdits(pages, pendingMarkupImages: [pageID: editedImage], to: document, date: date)
     }
 
     func resetPageToOriginal(
@@ -386,25 +403,11 @@ struct DocumentFileStore: Sendable {
         guard let index = document.pages.firstIndex(where: { $0.id == pageID }) else {
             return document
         }
-        var page = document.pages[index]
-        guard let originalURL = url(for: page.originalRelativePath),
-              let originalImage = UIImage(contentsOfFile: originalURL.path) else {
-            throw DocumentFileStoreError.missingSourcePage
-        }
-        if page.renderedRelativePath != page.originalRelativePath {
-            removeFile(at: page.renderedRelativePath)
-        }
-        page.renderedRelativePath = page.originalRelativePath
-        page.edit = PageEditSpec()
-        page.byteSize = Int64((try? Data(contentsOf: originalURL).count) ?? 0)
-        page.pixelWidth = Int((originalImage.size.width * originalImage.scale).rounded())
-        page.pixelHeight = Int((originalImage.size.height * originalImage.scale).rounded())
-
-        var updated = document
-        updated.pages[index] = page
-        updated.revision += 1
-        updated.updatedAt = date
-        return updated
+        var pages = document.pages
+        pages[index].markupRelativePath = nil
+        pages[index].edit = PageEditSpec()
+        pages[index].renderedRelativePath = pages[index].originalRelativePath
+        return try applyPageEdits(pages, to: document, date: date)
     }
 
     func convert(
