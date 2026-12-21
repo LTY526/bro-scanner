@@ -23,6 +23,7 @@
 		B6094BED6313B15CE48535F4 /* BroScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC928D0988064671EA7972A2 /* BroScannerApp.swift */; };
 		BC0BDD70B6CEA57D2E94F572 /* DocumentLibraryQueryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C3089C6AD725A529C0D5A0 /* DocumentLibraryQueryTests.swift */; };
 		C35CF440B638FEA09EDBCA6D /* DocumentEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */; };
+		C4953B9004573DD769698A3E /* BroScannerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AD112EE0620BBD5BC310A5D /* BroScannerUITests.swift */; };
 		C834C635F78C4EDE33A3AA04 /* DocumentCaptureHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331082B39E294B88299CF389 /* DocumentCaptureHelpers.swift */; };
 		CB9F481450CCCE41A28BDD94 /* AppShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382887FB71CEFFEC0E684D11 /* AppShell.swift */; };
 		E810B91457EDCA29FFB61460 /* DocumentThumbnailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E47786C24ADD11597B86A0 /* DocumentThumbnailView.swift */; };
@@ -33,6 +34,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		C936424F8A824D8C60C8B024 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7FAF5F4E130CA3D9448F0613 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 968DA8F31675061C3A7733B0;
+			remoteInfo = "bro-scanner";
+		};
 		DAD47C6CEACCCA7F00234156 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 7FAF5F4E130CA3D9448F0613 /* Project object */;
@@ -52,11 +60,13 @@
 		382887FB71CEFFEC0E684D11 /* AppShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShell.swift; sourceTree = "<group>"; };
 		3A011563B8923F27B74FA1F3 /* DocumentImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentImageProcessor.swift; sourceTree = "<group>"; };
 		49E47786C24ADD11597B86A0 /* DocumentThumbnailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentThumbnailView.swift; sourceTree = "<group>"; };
+		4AD112EE0620BBD5BC310A5D /* BroScannerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroScannerUITests.swift; sourceTree = "<group>"; };
 		4D91C91CFD71A63C38F744B8 /* DocumentEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentEditingTests.swift; sourceTree = "<group>"; };
 		66B474AD261AB9B4DC1816BA /* DocumentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentDetailView.swift; sourceTree = "<group>"; };
 		6923612732F3AD38817B9394 /* RegistryButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistryButtonStyle.swift; sourceTree = "<group>"; };
 		70EE3E92C15E8F7F0BE4EBD5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		84E651AEF2CB2C581FA1AFFA /* BroScannerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BroScannerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		867D446C130FBECC540011AB /* BroScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BroScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9140183229044C0DAC756CB8 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		9CF01CA8B9D635A8EDB20391 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentLibraryStore.swift; sourceTree = "<group>"; };
@@ -109,6 +119,7 @@
 			children = (
 				D729A7C5FE462DE2820331AD /* bro-scanner.app */,
 				84E651AEF2CB2C581FA1AFFA /* BroScannerTests.xctest */,
+				867D446C130FBECC540011AB /* BroScannerUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -126,6 +137,7 @@
 			isa = PBXGroup;
 			children = (
 				8159419CC5536B067578B528 /* BroScannerTests */,
+				EBE1BAE3E1C3BD87E4318EB9 /* BroScannerUITests */,
 			);
 			path = tests;
 			sourceTree = "<group>";
@@ -222,6 +234,14 @@
 			path = Settings;
 			sourceTree = "<group>";
 		};
+		EBE1BAE3E1C3BD87E4318EB9 /* BroScannerUITests */ = {
+			isa = PBXGroup;
+			children = (
+				4AD112EE0620BBD5BC310A5D /* BroScannerUITests.swift */,
+			);
+			path = BroScannerUITests;
+			sourceTree = "<group>";
+		};
 		F4E6520A0888E560718BAC4A /* Home */ = {
 			isa = PBXGroup;
 			children = (
@@ -233,6 +253,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		48F6523235185774FC7C971A /* BroScannerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 81F67BB9A9FCF95CD06CA858 /* Build configuration list for PBXNativeTarget "BroScannerUITests" */;
+			buildPhases = (
+				4CCC12F04C38D15850FE07D8 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2E78777E474E84C3C4704A66 /* PBXTargetDependency */,
+			);
+			name = BroScannerUITests;
+			packageProductDependencies = (
+			);
+			productName = BroScannerUITests;
+			productReference = 867D446C130FBECC540011AB /* BroScannerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		82ED77C050A2F00327AEE6CA /* BroScannerTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A80DD2B28626903EF05A558D /* Build configuration list for PBXNativeTarget "BroScannerTests" */;
@@ -278,6 +316,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					48F6523235185774FC7C971A = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 968DA8F31675061C3A7733B0;
+					};
 					82ED77C050A2F00327AEE6CA = {
 						ProvisioningStyle = Automatic;
 					};
@@ -302,6 +344,7 @@
 			targets = (
 				968DA8F31675061C3A7733B0 /* bro-scanner */,
 				82ED77C050A2F00327AEE6CA /* BroScannerTests */,
+				48F6523235185774FC7C971A /* BroScannerUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -326,6 +369,14 @@
 				F14C407C6B1C5F8E1FCF75D2 /* DocumentFileStoreTests.swift in Sources */,
 				BC0BDD70B6CEA57D2E94F572 /* DocumentLibraryQueryTests.swift in Sources */,
 				0FDD93239A6885F7EBC27DAE /* DocumentMigrationAndImportTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4CCC12F04C38D15850FE07D8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C4953B9004573DD769698A3E /* BroScannerUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -357,6 +408,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		2E78777E474E84C3C4704A66 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 968DA8F31675061C3A7733B0 /* bro-scanner */;
+			targetProxy = C936424F8A824D8C60C8B024 /* PBXContainerItemProxy */;
+		};
 		C7E945D9667AA666325F4A6D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 968DA8F31675061C3A7733B0 /* bro-scanner */;
@@ -486,6 +542,38 @@
 			};
 			name = Debug;
 		};
+		79B3983C5BDC89A01616E99D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios.uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = "bro-scanner";
+			};
+			name = Release;
+		};
+		8EDF127714876909D71F9082 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios.uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = "bro-scanner";
+			};
+			name = Debug;
+		};
 		BC30E07D066BF25E723A0D6E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -576,6 +664,15 @@
 			buildConfigurations = (
 				6382B2454B2480E60B16E3EC /* Debug */,
 				FA128C6EAEA9E24B2C1D0A7E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		81F67BB9A9FCF95CD06CA858 /* Build configuration list for PBXNativeTarget "BroScannerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8EDF127714876909D71F9082 /* Debug */,
+				79B3983C5BDC89A01616E99D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

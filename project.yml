@@ -57,6 +57,18 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: bro-scanner
+  BroScannerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - tests/BroScannerUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.bro-scanner.ios.uitests
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: bro-scanner
+    dependencies:
+      - target: bro-scanner
 schemes:
   bro-scanner:
     build:
@@ -67,5 +79,7 @@ schemes:
         BRO_SCANNER_TEST_STORE: temporary
       targets:
         - name: BroScannerTests
+          parallelizable: false
+        - name: BroScannerUITests
           parallelizable: false
       gatherCoverageData: false

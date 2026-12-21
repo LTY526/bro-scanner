@@ -237,6 +237,7 @@ struct DocumentDetailView: View {
                             .padding(8)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("detail.previewPage")
                         .tag(index)
                     }
                 }
@@ -734,6 +735,7 @@ private struct UnifiedFormatRow: View {
                 .strokeBorder(Color.orange.opacity(0.55), lineWidth: 1.5)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.format.\(format.rawValue)")
     }
 }
