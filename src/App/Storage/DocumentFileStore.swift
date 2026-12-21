@@ -23,6 +23,19 @@ struct DocumentStorageSummary: Equatable, Sendable {
     let conversionCount: Int
     let missingConversionCount: Int
     let totalBytes: Int64
+
+    static let empty = DocumentStorageSummary(
+        documentCount: 0,
+        pageCount: 0,
+        conversionCount: 0,
+        missingConversionCount: 0,
+        totalBytes: 0
+    )
+}
+
+struct SnapshotLoadResult: Equatable, Sendable {
+    let snapshot: DocumentLibrarySnapshot
+    let recoveryWarning: String?
 }
 
 struct DocumentFileStore: Sendable {
@@ -120,6 +133,23 @@ struct DocumentFileStore: Sendable {
         return try decoder.decode(DocumentLibrarySnapshot.self, from: data)
     }
 
+    func loadSnapshotWithRecovery(date: Date = .now) -> SnapshotLoadResult {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: metadataFileURL.path) else {
+            return SnapshotLoadResult(snapshot: DocumentLibrarySnapshot(), recoveryWarning: nil)
+        }
+        do {
+            let snapshot = try loadSnapshot()
+            return SnapshotLoadResult(snapshot: snapshot, recoveryWarning: nil)
+        } catch {
+            let backupName = Self.corruptedBackupFileName(date: date)
+            let backupURL = metadataFileURL.deletingLastPathComponent().appending(path: backupName)
+            try? fm.moveItem(at: metadataFileURL, to: backupURL)
+            let warning = "Your document metadata file couldn’t be read and was backed up as \(backupName). Existing scans in \(Self.filesDisplayPath) are untouched and can be re-imported."
+            return SnapshotLoadResult(snapshot: DocumentLibrarySnapshot(), recoveryWarning: warning)
+        }
+    }
+
     func saveSnapshot(_ snapshot: DocumentLibrarySnapshot) throws {
         let directory = metadataFileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -144,29 +174,87 @@ struct DocumentFileStore: Sendable {
         let resolvedTitle = Self.defaultTitle(preferred: title, date: date)
         let folderRelative = Self.documentFolderRelativePath(id: id, title: resolvedTitle, date: date, calendar: calendar)
 
-        var pages: [ScannedPage] = []
-        pages.reserveCapacity(images.count)
+        do {
+            var pages: [ScannedPage] = []
+            pages.reserveCapacity(images.count)
 
-        for (index, image) in images.enumerated() {
-            let page = try saveNewPage(image, into: folderRelative, sequence: index + 1)
-            pages.append(page)
+            for (index, image) in images.enumerated() {
+                let page = try autoreleasepool {
+                    try saveNewPage(image, into: folderRelative, sequence: index + 1)
+                }
+                pages.append(page)
+            }
+
+            var document = ScannedDocument(
+                id: id,
+                folderRelativePath: folderRelative,
+                title: resolvedTitle,
+                notes: notes,
+                createdAt: date,
+                updatedAt: date,
+                revision: 1,
+                pages: pages,
+                conversions: []
+            )
+
+            let artifact = try convert(document: document, to: initialFormat, quality: .standard, date: date)
+            document.conversions.append(artifact)
+            return document
+        } catch {
+            removeFolderAndPruneParents(at: folderRelative)
+            throw error
+        }
+    }
+
+    func renameExportFiles(for document: ScannedDocument, to newTitle: String) -> ScannedDocument {
+        var updated = document
+        let newStem = Self.sanitizedFileStem(newTitle)
+        let fm = FileManager.default
+
+        for artIndex in updated.conversions.indices {
+            let artifact = updated.conversions[artIndex]
+            guard fileStatus(for: artifact) == .available else { continue }
+
+            let qualitySuffix = artifact.quality.rawValue
+            var updatedFiles = artifact.files
+            var movedPairs: [(oldURL: URL, newURL: URL)] = []
+            var failed = false
+
+            for (fileIndex, file) in artifact.files.enumerated() {
+                let pageSuffix = (artifact.format == .jpeg && artifact.files.count > 1) ? "-page-\(fileIndex + 1)" : ""
+                let newFileName = "\(newStem)-\(qualitySuffix)\(pageSuffix).\(artifact.format.fileExtension)"
+                let newRelativePath = "\(updated.folderRelativePath)/Exports/\(newFileName)"
+                guard newRelativePath != file.relativePath else { continue }
+                guard let oldURL = url(for: file.relativePath),
+                      let newURL = url(for: newRelativePath) else {
+                    failed = true
+                    break
+                }
+
+                do {
+                    if fm.fileExists(atPath: newURL.path) {
+                        try fm.removeItem(at: newURL)
+                    }
+                    try fm.moveItem(at: oldURL, to: newURL)
+                    movedPairs.append((oldURL, newURL))
+                    updatedFiles[fileIndex].fileName = newFileName
+                    updatedFiles[fileIndex].relativePath = newRelativePath
+                } catch {
+                    failed = true
+                    break
+                }
+            }
+
+            if failed {
+                for pair in movedPairs.reversed() {
+                    try? fm.moveItem(at: pair.newURL, to: pair.oldURL)
+                }
+            } else {
+                updated.conversions[artIndex].files = updatedFiles
+            }
         }
 
-        var document = ScannedDocument(
-            id: id,
-            folderRelativePath: folderRelative,
-            title: resolvedTitle,
-            notes: notes,
-            createdAt: date,
-            updatedAt: date,
-            revision: 1,
-            pages: pages,
-            conversions: []
-        )
-
-        let artifact = try convert(document: document, to: initialFormat, quality: .standard, date: date)
-        document.conversions.append(artifact)
-        return document
+        return updated
     }
 
     func appendPages(
@@ -177,13 +265,24 @@ struct DocumentFileStore: Sendable {
         guard !images.isEmpty else { return document }
         var updated = document
         let baseIndex = updated.pages.count
-        for (offset, image) in images.enumerated() {
-            let page = try saveNewPage(image, into: updated.folderRelativePath, sequence: baseIndex + offset + 1)
-            updated.pages.append(page)
+        var writtenPaths: [String] = []
+        do {
+            for (offset, image) in images.enumerated() {
+                let page = try autoreleasepool {
+                    try saveNewPage(image, into: updated.folderRelativePath, sequence: baseIndex + offset + 1)
+                }
+                writtenPaths.append(page.originalRelativePath)
+                updated.pages.append(page)
+            }
+            updated.revision += 1
+            updated.updatedAt = date
+            return updated
+        } catch {
+            for path in writtenPaths {
+                removeFile(at: path)
+            }
+            throw error
         }
-        updated.revision += 1
-        updated.updatedAt = date
-        return updated
     }
 
     func applyPageEdits(
@@ -216,29 +315,31 @@ struct DocumentFileStore: Sendable {
             let needsRerender = previous?.edit != page.edit || !fileExists(at: page.renderedRelativePath) || resetToOriginal
 
             if needsRerender {
-                guard let originalURL = url(for: page.originalRelativePath),
-                      let originalImage = UIImage(contentsOfFile: originalURL.path) else {
-                    throw DocumentFileStoreError.missingSourcePage
-                }
-                let renderedImage = DocumentImageProcessor.applyEdit(page.edit, to: originalImage)
-                let renderedData = try DocumentImageProcessor.encodeImage(renderedImage, format: .jpeg, quality: .high)
-
-                let renderedRelative: String
-                if page.edit.isDefault {
-                    if page.renderedRelativePath != page.originalRelativePath {
-                        removeFile(at: page.renderedRelativePath)
+                try autoreleasepool {
+                    guard let originalURL = url(for: page.originalRelativePath),
+                          let originalImage = UIImage(contentsOfFile: originalURL.path) else {
+                        throw DocumentFileStoreError.missingSourcePage
                     }
-                    renderedRelative = page.originalRelativePath
-                    page.byteSize = Int64((try? Data(contentsOf: originalURL).count) ?? renderedData.count)
-                } else {
-                    let shortID = Self.shortID(page.id)
-                    renderedRelative = "\(document.folderRelativePath)/Pages/edited-\(shortID).jpg"
-                    try writeFile(renderedData, to: renderedRelative)
-                    page.byteSize = Int64(renderedData.count)
+                    let renderedImage = DocumentImageProcessor.applyEdit(page.edit, to: originalImage)
+                    let renderedData = try DocumentImageProcessor.encodeImage(renderedImage, format: .jpeg, quality: .high)
+
+                    let renderedRelative: String
+                    if page.edit.isDefault {
+                        if page.renderedRelativePath != page.originalRelativePath {
+                            removeFile(at: page.renderedRelativePath)
+                        }
+                        renderedRelative = page.originalRelativePath
+                        page.byteSize = Int64((try? Data(contentsOf: originalURL).count) ?? renderedData.count)
+                    } else {
+                        let shortID = Self.shortID(page.id)
+                        renderedRelative = "\(document.folderRelativePath)/Pages/edited-\(shortID).jpg"
+                        try writeFile(renderedData, to: renderedRelative)
+                        page.byteSize = Int64(renderedData.count)
+                    }
+                    page.renderedRelativePath = renderedRelative
+                    page.pixelWidth = Int((renderedImage.size.width * renderedImage.scale).rounded())
+                    page.pixelHeight = Int((renderedImage.size.height * renderedImage.scale).rounded())
                 }
-                page.renderedRelativePath = renderedRelative
-                page.pixelWidth = Int((renderedImage.size.width * renderedImage.scale).rounded())
-                page.pixelHeight = Int((renderedImage.size.height * renderedImage.scale).rounded())
             }
             finalPages.append(page)
         }
@@ -326,55 +427,76 @@ struct DocumentFileStore: Sendable {
             throw DocumentFileStoreError.missingSourcePage
         }
 
-        if let existing = document.conversion(for: format, quality: quality) {
-            deleteFiles(for: existing)
-        }
-
         let safeBase = Self.sanitizedFileStem(document.title)
         let qualitySuffix = quality.rawValue
-        var storedFiles: [StoredFileRef] = []
+        let stagingToken = Self.shortID(UUID())
+        var stagedWrites: [(tempRelative: String, finalRelative: String, fileName: String, byteSize: Int64)] = []
 
-        switch format {
-        case .pdf:
-            let pdfData = try DocumentImageProcessor.renderPDF(images: pageImages, quality: quality)
-            let fileName = "\(safeBase)-\(qualitySuffix).\(format.fileExtension)"
-            let relativePath = "\(document.folderRelativePath)/Exports/\(fileName)"
-            try writeFile(pdfData, to: relativePath)
-            storedFiles.append(
-                StoredFileRef(
-                    id: UUID(),
-                    relativePath: relativePath,
-                    fileName: fileName,
-                    byteSize: Int64(pdfData.count)
-                )
-            )
+        do {
+            switch format {
+            case .pdf:
+                let pdfData = try DocumentImageProcessor.renderPDF(images: pageImages, quality: quality)
+                let fileName = "\(safeBase)-\(qualitySuffix).\(format.fileExtension)"
+                let finalRelative = "\(document.folderRelativePath)/Exports/\(fileName)"
+                let tempRelative = "\(document.folderRelativePath)/Exports/.tmp-\(stagingToken)-\(fileName)"
+                try writeFile(pdfData, to: tempRelative)
+                stagedWrites.append((tempRelative, finalRelative, fileName, Int64(pdfData.count)))
 
-        case .jpeg:
-            for (index, image) in pageImages.enumerated() {
-                let data = try DocumentImageProcessor.encodeImage(image, format: .jpeg, quality: quality)
-                let pageSuffix = pageImages.count == 1 ? "" : "-page-\(index + 1)"
-                let fileName = "\(safeBase)-\(qualitySuffix)\(pageSuffix).\(format.fileExtension)"
-                let relativePath = "\(document.folderRelativePath)/Exports/\(fileName)"
-                try writeFile(data, to: relativePath)
+            case .jpeg:
+                for (index, image) in pageImages.enumerated() {
+                    try autoreleasepool {
+                        let data = try DocumentImageProcessor.encodeImage(image, format: .jpeg, quality: quality)
+                        let pageSuffix = pageImages.count == 1 ? "" : "-page-\(index + 1)"
+                        let fileName = "\(safeBase)-\(qualitySuffix)\(pageSuffix).\(format.fileExtension)"
+                        let finalRelative = "\(document.folderRelativePath)/Exports/\(fileName)"
+                        let tempRelative = "\(document.folderRelativePath)/Exports/.tmp-\(stagingToken)-\(fileName)"
+                        try writeFile(data, to: tempRelative)
+                        stagedWrites.append((tempRelative, finalRelative, fileName, Int64(data.count)))
+                    }
+                }
+            }
+
+            if let existing = document.conversion(for: format, quality: quality) {
+                deleteFiles(for: existing)
+            }
+
+            let fm = FileManager.default
+            var storedFiles: [StoredFileRef] = []
+            storedFiles.reserveCapacity(stagedWrites.count)
+
+            for item in stagedWrites {
+                guard let tempURL = url(for: item.tempRelative),
+                      let finalURL = url(for: item.finalRelative) else {
+                    throw DocumentFileStoreError.invalidPath
+                }
+                if fm.fileExists(atPath: finalURL.path) {
+                    try fm.removeItem(at: finalURL)
+                }
+                try fm.moveItem(at: tempURL, to: finalURL)
                 storedFiles.append(
                     StoredFileRef(
                         id: UUID(),
-                        relativePath: relativePath,
-                        fileName: fileName,
-                        byteSize: Int64(data.count)
+                        relativePath: item.finalRelative,
+                        fileName: item.fileName,
+                        byteSize: item.byteSize
                     )
                 )
             }
-        }
 
-        return ConvertedArtifact(
-            id: UUID(),
-            format: format,
-            quality: quality,
-            files: storedFiles,
-            createdAt: date,
-            sourceRevision: document.revision
-        )
+            return ConvertedArtifact(
+                id: UUID(),
+                format: format,
+                quality: quality,
+                files: storedFiles,
+                createdAt: date,
+                sourceRevision: document.revision
+            )
+        } catch {
+            for item in stagedWrites {
+                removeFile(at: item.tempRelative)
+            }
+            throw error
+        }
     }
 
     func deleteFiles(for artifact: ConvertedArtifact) {
@@ -384,12 +506,7 @@ struct DocumentFileStore: Sendable {
     }
 
     func deleteDocumentFiles(_ document: ScannedDocument) {
-        guard let folderURL = url(for: document.folderRelativePath) else { return }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: folderURL.path) {
-            try? fm.removeItem(at: folderURL)
-        }
-        pruneEmptyParentDirectories(startingAt: folderURL.deletingLastPathComponent())
+        removeFolderAndPruneParents(at: document.folderRelativePath)
     }
 
     func storageSummary(for documents: [ScannedDocument]) -> DocumentStorageSummary {
@@ -434,15 +551,14 @@ struct DocumentFileStore: Sendable {
         }
     }
 
-    func watchedDirectories(for documents: [ScannedDocument]) -> [URL] {
+    func watchedDirectories(for activeDocument: ScannedDocument?) -> [URL] {
         var directories: [URL] = []
         let fm = FileManager.default
         if fm.fileExists(atPath: scansDirectory.path) {
             directories.append(scansDirectory)
         }
-        for doc in documents {
-            guard let docFolder = url(for: doc.folderRelativePath) else { continue }
-            for sub in [docFolder, docFolder.appending(path: "Exports"), docFolder.appending(path: "Pages")] {
+        if let activeDocument, let docFolder = url(for: activeDocument.folderRelativePath) {
+            for sub in [docFolder.appending(path: "Exports"), docFolder.appending(path: "Pages")] {
                 if fm.fileExists(atPath: sub.path) {
                     directories.append(sub)
                 }
@@ -485,6 +601,15 @@ struct DocumentFileStore: Sendable {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try? FileManager.default.removeItem(at: fileURL)
         }
+    }
+
+    private func removeFolderAndPruneParents(at folderRelativePath: String) {
+        guard let folderURL = url(for: folderRelativePath) else { return }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: folderURL.path) {
+            try? fm.removeItem(at: folderURL)
+        }
+        pruneEmptyParentDirectories(startingAt: folderURL.deletingLastPathComponent())
     }
 
     private func pruneEmptyParentDirectories(startingAt directory: URL) {
@@ -548,6 +673,20 @@ struct DocumentFileStore: Sendable {
         let slug = sanitizedFileStem(title).lowercased()
         let short = shortID(id)
         return String(format: "Scans/%04d/%02d/%@-%@-%@", year, month, stamp, slug, short)
+    }
+
+    private static func corruptedBackupFileName(date: Date, calendar: Calendar = .current) -> String {
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let stamp = String(
+            format: "%04d%02d%02d-%02d%02d%02d",
+            components.year ?? 2026,
+            components.month ?? 1,
+            components.day ?? 1,
+            components.hour ?? 0,
+            components.minute ?? 0,
+            components.second ?? 0
+        )
+        return "library.corrupted-\(stamp).json"
     }
 
     private static func shortID(_ id: UUID) -> String {

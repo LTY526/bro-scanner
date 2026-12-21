@@ -201,21 +201,23 @@ struct DocumentImageProcessor: Sendable {
 
         let data = renderer.pdfData { context in
             for image in images {
-                let scaled = downscaledImage(image, maxDimension: quality.maxPixelDimension)
-                let compressedImage: UIImage
-                if let jpeg = scaled.jpegData(compressionQuality: quality.compressionQuality),
-                   let redecoded = UIImage(data: jpeg) {
-                    compressedImage = redecoded
-                } else {
-                    compressedImage = scaled
-                }
+                autoreleasepool {
+                    let scaled = downscaledImage(image, maxDimension: quality.maxPixelDimension)
+                    let compressedImage: UIImage
+                    if let jpeg = scaled.jpegData(compressionQuality: quality.compressionQuality),
+                       let redecoded = UIImage(data: jpeg) {
+                        compressedImage = redecoded
+                    } else {
+                        compressedImage = scaled
+                    }
 
-                let pageSize = pdfPageSize(for: compressedImage)
-                let pageRect = CGRect(origin: .zero, size: pageSize)
-                context.beginPage(withBounds: pageRect, pageInfo: [:])
-                UIColor.white.setFill()
-                UIRectFill(pageRect)
-                compressedImage.draw(in: pageRect)
+                    let pageSize = pdfPageSize(for: compressedImage)
+                    let pageRect = CGRect(origin: .zero, size: pageSize)
+                    context.beginPage(withBounds: pageRect, pageInfo: [:])
+                    UIColor.white.setFill()
+                    UIRectFill(pageRect)
+                    compressedImage.draw(in: pageRect)
+                }
             }
         }
         guard !data.isEmpty else {
@@ -233,28 +235,32 @@ struct DocumentImageProcessor: Sendable {
         result.reserveCapacity(count)
 
         for index in 0..<count {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            guard bounds.width > 0, bounds.height > 0 else { continue }
-            let scale = min(2.5, maxDimension / max(bounds.width, bounds.height))
-            let targetSize = CGSize(
-                width: max(1, (bounds.width * scale).rounded()),
-                height: max(1, (bounds.height * scale).rounded())
-            )
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1.0
-            format.opaque = true
-            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-            let image = renderer.image { context in
-                UIColor.white.setFill()
-                context.fill(CGRect(origin: .zero, size: targetSize))
-                let cg = context.cgContext
-                cg.translateBy(x: 0, y: targetSize.height)
-                cg.scaleBy(x: targetSize.width / bounds.width, y: -(targetSize.height / bounds.height))
-                cg.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
-                page.draw(with: .mediaBox, to: cg)
+            let rendered: UIImage? = autoreleasepool {
+                guard let page = document.page(at: index) else { return nil }
+                let bounds = page.bounds(for: .mediaBox)
+                guard bounds.width > 0, bounds.height > 0 else { return nil }
+                let scale = min(2.5, maxDimension / max(bounds.width, bounds.height))
+                let targetSize = CGSize(
+                    width: max(1, (bounds.width * scale).rounded()),
+                    height: max(1, (bounds.height * scale).rounded())
+                )
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1.0
+                format.opaque = true
+                let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+                return renderer.image { context in
+                    UIColor.white.setFill()
+                    context.fill(CGRect(origin: .zero, size: targetSize))
+                    let cg = context.cgContext
+                    cg.translateBy(x: 0, y: targetSize.height)
+                    cg.scaleBy(x: targetSize.width / bounds.width, y: -(targetSize.height / bounds.height))
+                    cg.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
+                    page.draw(with: .mediaBox, to: cg)
+                }
             }
-            result.append(image)
+            if let rendered {
+                result.append(rendered)
+            }
         }
         return result
     }

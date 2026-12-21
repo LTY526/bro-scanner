@@ -4,6 +4,29 @@ import PDFKit
 import SwiftUI
 import UIKit
 
+@MainActor
+private final class ThumbnailCache {
+    static let shared = ThumbnailCache()
+
+    private let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 120
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
+
+    func image(forKey key: String) -> UIImage? {
+        cache.object(forKey: key as NSString)
+    }
+
+    func store(_ image: UIImage, forKey key: String) {
+        let pixelWidth = Int((image.size.width * image.scale).rounded())
+        let pixelHeight = Int((image.size.height * image.scale).rounded())
+        let cost = max(1, pixelWidth * pixelHeight * 4)
+        cache.setObject(image, forKey: key as NSString, cost: cost)
+    }
+}
+
 struct DocumentThumbnailView: View {
     let relativePath: String?
     let fileStore: DocumentFileStore
@@ -16,6 +39,12 @@ struct DocumentThumbnailView: View {
 
     private var taskKey: String {
         "\(relativePath ?? "none"):\(refreshToken)"
+    }
+
+    private var displayedImage: UIImage? {
+        if let image { return image }
+        guard !isMissing else { return nil }
+        return ThumbnailCache.shared.image(forKey: taskKey)
     }
 
     var body: some View {
@@ -34,13 +63,13 @@ struct DocumentThumbnailView: View {
                             .foregroundStyle(.orange)
                     }
                     .padding(6)
-                } else if let image {
+                } else if let current = displayedImage {
                     if contentMode == .fill {
-                        Image(uiImage: image)
+                        Image(uiImage: current)
                             .resizable()
                             .scaledToFill()
                     } else {
-                        Image(uiImage: image)
+                        Image(uiImage: current)
                             .resizable()
                             .scaledToFit()
                     }
@@ -69,11 +98,18 @@ struct DocumentThumbnailView: View {
             return
         }
         isMissing = false
+        if let cached = ThumbnailCache.shared.image(forKey: taskKey) {
+            image = cached
+            return
+        }
         let isPDF = url.pathExtension.lowercased() == "pdf"
         let loaded = await Task.detached(priority: .userInitiated) {
             Self.renderThumbnail(at: url, isPDF: isPDF, maxPixelSize: 600)
         }.value
         guard !Task.isCancelled else { return }
+        if let loaded {
+            ThumbnailCache.shared.store(loaded, forKey: taskKey)
+        }
         image = loaded
     }
 
