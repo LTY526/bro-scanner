@@ -439,12 +439,14 @@ struct HomeView: View {
         Button("Import from Files", systemImage: "folder") {
             showingFileImporter = true
         }
+        #if DEBUG
         if !DocumentCaptureCapability.isDocumentScannerSupported {
             Divider()
             Button("Create Sample Scan", systemImage: "sparkles") {
                 createSampleScan()
             }
         }
+        #endif
     }
 
     private var emptyStateCard: some View {
@@ -557,12 +559,14 @@ struct HomeView: View {
         }
     }
 
+    #if DEBUG
     private func createSampleScan() {
         let count = library.documents.count + 1
         let sampleTitle = count == 1 ? "Studio Equipment Invoice" : "Scanned Document #\(count)"
         let pages = DocumentImageProcessor.generateSamplePages(title: sampleTitle)
         saveScannedImages(pages, title: sampleTitle)
     }
+    #endif
 }
 
 private struct ScanSummaryCard: View {
