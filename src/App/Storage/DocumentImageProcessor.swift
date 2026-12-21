@@ -259,6 +259,7 @@ struct DocumentImageProcessor: Sendable {
         return result
     }
 
+    #if DEBUG
     static func generateSamplePages(title: String = "Studio Equipment Invoice") -> [UIImage] {
         let size = CGSize(width: 1240, height: 1754)
         let format = UIGraphicsImageRendererFormat()
@@ -371,6 +372,7 @@ struct DocumentImageProcessor: Sendable {
 
         return [page1, page2]
     }
+    #endif
 
     private static func pdfPageSize(for image: UIImage) -> CGSize {
         let pixelWidth = max(1, image.size.width * image.scale)
