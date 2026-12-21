@@ -152,4 +152,51 @@ final class BroScannerUITests: XCTestCase {
         app.buttons["settings.appearance.light"].tap()
         XCTAssertTrue(app.buttons["settings.appearance.light"].isSelected)
     }
+
+    @MainActor
+    func testCaptureReadmeScreenshots() throws {
+        guard ProcessInfo.processInfo.environment["BRO_SCANNER_CAPTURE_SCREENSHOTS"] == "1" else {
+            throw XCTSkip("Set BRO_SCANNER_CAPTURE_SCREENSHOTS=1 to capture README screenshots.")
+        }
+
+        let outputDir = URL(fileURLWithPath: "/tmp/bro-scanner-readme-screenshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+
+        func snap(_ name: String) throws {
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            try png.write(to: outputDir.appending(path: "\(name).png"), options: [.atomic])
+        }
+
+        for mode in ["dark", "light"] {
+            let app = launchApp(seeded: true, appearance: mode)
+            XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 5))
+            sleep(1)
+            try snap("\(mode)-documents-list")
+
+            app.segmentedControls["home.viewMode"].buttons["Grid"].tap()
+            sleep(1)
+            try snap("\(mode)-documents-grid")
+
+            app.segmentedControls["home.viewMode"].buttons["List"].tap()
+            XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 3))
+            app.staticTexts["Studio Equipment Invoice"].tap()
+            XCTAssertTrue(app.buttons["detail.editButton"].waitForExistence(timeout: 5))
+            sleep(1)
+            try snap("\(mode)-document-detail")
+
+            app.buttons["detail.editButton"].tap()
+            XCTAssertTrue(app.buttons["editor.markupButton"].waitForExistence(timeout: 5))
+            sleep(1)
+            try snap("\(mode)-editor")
+
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(app.buttons["detail.editButton"].waitForExistence(timeout: 5))
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+
+            app.tabBars.buttons["Settings"].tap()
+            XCTAssertTrue(app.buttons["settings.appearance.light"].waitForExistence(timeout: 5))
+            sleep(1)
+            try snap("\(mode)-settings")
+        }
+    }
 }
