@@ -322,7 +322,7 @@ struct DocumentEditorView: View {
         Task {
             defer { isSaving = false }
             do {
-                try library.savePageEdits(draftPages, for: document.id)
+                try await library.savePageEdits(draftPages, for: document.id)
                 AppHaptics.success()
                 dismiss()
             } catch {

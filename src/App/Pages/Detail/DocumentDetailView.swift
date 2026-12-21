@@ -68,6 +68,7 @@ struct DocumentDetailView: View {
             }
         }
         .onAppear {
+            library.setActiveWatchedDocument(documentID)
             library.verifyFilesOnDisk()
             if let doc = document, !didLoadDrafts {
                 titleDraft = doc.title
@@ -82,6 +83,7 @@ struct DocumentDetailView: View {
             }
         }
         .onDisappear {
+            library.setActiveWatchedDocument(nil)
             commitMetadataDrafts()
         }
         .fullScreenCover(isPresented: $showingEditor) {
@@ -159,11 +161,13 @@ struct DocumentDetailView: View {
         }
         .sheet(item: $quickLookPayload) { payload in
             QuickLookPreviewSheet(payload: payload) { pageID, editedImage in
-                do {
-                    try library.saveNativeMarkupEdit(editedImage, forPageID: pageID, in: documentID)
-                    AppHaptics.success()
-                } catch {
-                    errorMessage = error.localizedDescription
+                Task {
+                    do {
+                        try await library.saveNativeMarkupEdit(editedImage, forPageID: pageID, in: documentID)
+                        AppHaptics.success()
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -488,8 +492,16 @@ struct DocumentDetailView: View {
     private func commitMetadataDrafts() {
         guard let doc = document else { return }
         guard titleDraft != doc.title || notesDraft != doc.notes else { return }
+        let title = titleDraft
+        let notes = notesDraft
+        Task {
+            await commitMetadataDraftsAsync(documentID: doc.id, title: title, notes: notes)
+        }
+    }
+
+    private func commitMetadataDraftsAsync(documentID: UUID, title: String, notes: String) async {
         do {
-            try library.updateMetadata(documentID: doc.id, title: titleDraft, notes: notesDraft)
+            try await library.updateMetadata(documentID: documentID, title: title, notes: notes)
             if let refreshed = document {
                 titleDraft = refreshed.title
                 notesDraft = refreshed.notes
@@ -500,12 +512,17 @@ struct DocumentDetailView: View {
     }
 
     private func convertDocument(_ doc: ScannedDocument, to format: DocumentFormat, quality: ExportQuality) {
-        commitMetadataDrafts()
         convertingFormat = format
+        let title = titleDraft
+        let notes = notesDraft
+        let needsSave = title != doc.title || notes != doc.notes
         Task {
             defer { convertingFormat = nil }
+            if needsSave {
+                await commitMetadataDraftsAsync(documentID: doc.id, title: title, notes: notes)
+            }
             do {
-                if let created = try library.convert(documentID: doc.id, to: format, quality: quality) {
+                if let created = try await library.convert(documentID: doc.id, to: format, quality: quality) {
                     selectedArtifactIDs.insert(created.id)
                     AppHaptics.success()
                 }
@@ -516,14 +533,16 @@ struct DocumentDetailView: View {
     }
 
     private func appendPages(_ images: [UIImage]) {
-        do {
-            try library.appendPages(images, to: documentID)
-            if let doc = document {
-                currentPageIndex = max(0, doc.pages.count - 1)
+        Task {
+            do {
+                try await library.appendPages(images, to: documentID)
+                if let doc = document {
+                    currentPageIndex = max(0, doc.pages.count - 1)
+                }
+                AppHaptics.success()
+            } catch {
+                errorMessage = error.localizedDescription
             }
-            AppHaptics.success()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 

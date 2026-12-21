@@ -240,10 +240,13 @@ struct HomeView: View {
             TextField("Document name", text: $renameDraft)
             Button("Save") {
                 if let doc = renamingDocument {
-                    do {
-                        try library.updateMetadata(documentID: doc.id, title: renameDraft, notes: doc.notes)
-                    } catch {
-                        errorMessage = error.localizedDescription
+                    let draft = renameDraft
+                    Task {
+                        do {
+                            try await library.updateMetadata(documentID: doc.id, title: draft, notes: doc.notes)
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
                     }
                 }
                 renamingDocument = nil
@@ -276,6 +279,14 @@ struct HomeView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .alert("Library Recovered", isPresented: Binding(
+            get: { library.loadRecoveryMessage != nil },
+            set: { if !$0 { library.loadRecoveryMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(library.loadRecoveryMessage ?? "")
         }
     }
 
@@ -510,7 +521,7 @@ struct HomeView: View {
         Task {
             defer { isImporting = false }
             do {
-                let doc = try library.addDocument(images: images, title: title)
+                let doc = try await library.addDocument(images: images, title: title)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {
@@ -525,7 +536,7 @@ struct HomeView: View {
         Task {
             defer { isImporting = false }
             do {
-                let doc = try library.importPickedFiles(files)
+                let doc = try await library.importPickedFiles(files)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {
@@ -550,7 +561,7 @@ struct HomeView: View {
                 return
             }
             do {
-                let doc = try library.addDocument(images: images)
+                let doc = try await library.addDocument(images: images)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {

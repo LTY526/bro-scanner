@@ -26,19 +26,19 @@ struct DocumentFileStoreTests {
 
     @Test("Creates document as JPEG, saves JSON metadata, and detects externally deleted JPEG for reconversion")
     @MainActor
-    func missingFormatDetectionAndReconversion() throws {
+    func missingFormatDetectionAndReconversion() async throws {
         let (store, tempDir) = makeIsolatedStore()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let library = DocumentLibraryStore(fileStore: store)
-        let doc = try library.addDocument(
+        let doc = try await library.addDocument(
             images: [makeTestImage(color: .systemTeal), makeTestImage(color: .systemIndigo)],
             title: "Tax Receipt 2026"
         )
 
         let jpegArtifact = try #require(doc.conversion(for: .jpeg, quality: .standard))
-        let pdfArtifact = try #require(try library.convert(documentID: doc.id, to: .pdf, quality: .standard))
-        let highJPEGArtifact = try #require(try library.convert(documentID: doc.id, to: .jpeg, quality: .high))
+        let pdfArtifact = try #require(try await library.convert(documentID: doc.id, to: .pdf, quality: .standard))
+        let highJPEGArtifact = try #require(try await library.convert(documentID: doc.id, to: .jpeg, quality: .high))
 
         #expect(jpegArtifact.files.count == 2)
         #expect(pdfArtifact.files.count == 1)
@@ -64,7 +64,7 @@ struct DocumentFileStoreTests {
         let trackedJPEG = try #require(reloadedDoc.conversion(for: .jpeg, quality: .standard))
         #expect(reloaded.fileStatus(for: trackedJPEG) == .missing)
 
-        let reconverted = try #require(try reloaded.convert(documentID: doc.id, to: .jpeg, quality: .standard))
+        let reconverted = try #require(try await reloaded.convert(documentID: doc.id, to: .jpeg, quality: .standard))
         #expect(reloaded.fileStatus(for: reconverted) == .available)
         for file in reconverted.files {
             #expect(store.fileExists(at: file.relativePath))
