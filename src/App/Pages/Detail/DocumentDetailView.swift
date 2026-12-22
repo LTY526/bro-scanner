@@ -239,7 +239,7 @@ struct DocumentDetailView: View {
                 TabView(selection: $currentPageIndex) {
                     ForEach(Array(doc.pages.enumerated()), id: \.element.id) { index, page in
                         Button {
-                            openQuickLookForPage(page)
+                            openQuickLookForPage(page, in: doc)
                         } label: {
                             DocumentThumbnailView(
                                 relativePath: page.renderedRelativePath,
@@ -575,25 +575,27 @@ struct DocumentDetailView: View {
     }
 
     private func appendPickedFiles(_ files: [PickedDocumentFile]) {
-        var images: [UIImage] = []
-        for file in files {
-            let isPDF = file.contentType?.conforms(to: .pdf) == true
-                || file.fileName.lowercased().hasSuffix(".pdf")
-                || file.data.starts(with: Data("%PDF".utf8))
-            if isPDF {
-                images.append(contentsOf: DocumentImageProcessor.renderPDFPages(from: file.data))
-            } else if let image = UIImage(data: file.data) {
-                images.append(image)
+        Task {
+            do {
+                try await library.appendPickedFiles(files, to: documentID)
+                if let doc = document {
+                    currentPageIndex = max(0, doc.pages.count - 1)
+                }
+                AppHaptics.success()
+            } catch {
+                errorMessage = error.localizedDescription
             }
         }
-        guard !images.isEmpty else {
-            errorMessage = DocumentFileStoreError.unsupportedFile.localizedDescription
-            return
-        }
-        appendPages(images)
     }
 
-    private func openQuickLookForPage(_ page: ScannedPage) {
+    private func openQuickLookForPage(_ page: ScannedPage, in doc: ScannedDocument) {
+        if doc.hasUnmodifiedSourcePDF,
+           let sourcePDFPath = doc.sourcePDFRelativePath,
+           let pdfURL = library.fileStore.url(for: sourcePDFPath),
+           library.fileStore.fileExists(at: sourcePDFPath) {
+            quickLookPayload = QuickLookPayload(urls: [pdfURL])
+            return
+        }
         guard let url = library.fileStore.url(for: page.renderedRelativePath),
               library.fileStore.fileExists(at: page.renderedRelativePath) else {
             library.verifyFilesOnDisk()

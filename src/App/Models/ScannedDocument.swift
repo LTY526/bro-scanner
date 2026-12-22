@@ -253,6 +253,8 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
     var revision: Int
     var pages: [ScannedPage]
     var conversions: [ConvertedArtifact]
+    var sourcePDFRelativePath: String?
+    var sourcePDFPageIDs: [UUID]?
 
     init(
         id: UUID,
@@ -264,7 +266,9 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
         updatedAt: Date,
         revision: Int,
         pages: [ScannedPage],
-        conversions: [ConvertedArtifact]
+        conversions: [ConvertedArtifact],
+        sourcePDFRelativePath: String? = nil,
+        sourcePDFPageIDs: [UUID]? = nil
     ) {
         self.id = id
         self.folderRelativePath = folderRelativePath
@@ -276,10 +280,13 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.revision = revision
         self.pages = pages
         self.conversions = conversions
+        self.sourcePDFRelativePath = sourcePDFRelativePath
+        self.sourcePDFPageIDs = sourcePDFPageIDs
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, folderRelativePath, folderID, title, notes, createdAt, updatedAt, revision, pages, conversions
+        case sourcePDFRelativePath, sourcePDFPageIDs
     }
 
     init(from decoder: any Decoder) throws {
@@ -296,6 +303,17 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
         // Drop legacy unsupported format entries cleanly when reading older library.json snapshots.
         let rawConversions = try container.decode([LossyConvertedArtifact].self, forKey: .conversions)
         conversions = rawConversions.compactMap(\.value)
+        sourcePDFRelativePath = try container.decodeIfPresent(String.self, forKey: .sourcePDFRelativePath)
+        sourcePDFPageIDs = try container.decodeIfPresent([UUID].self, forKey: .sourcePDFPageIDs)
+    }
+
+    var hasUnmodifiedSourcePDF: Bool {
+        guard sourcePDFRelativePath != nil,
+              let originalIDs = sourcePDFPageIDs,
+              !originalIDs.isEmpty else {
+            return false
+        }
+        return pages.map(\.id) == originalIDs && pages.allSatisfy { !$0.hasCustomRender }
     }
 
     var coverPage: ScannedPage? {

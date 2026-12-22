@@ -226,8 +226,78 @@ struct DocumentImageProcessor: Sendable {
         return data
     }
 
+    enum PDFSourceItem {
+        case pdf(Data)
+        case image(UIImage)
+    }
+
+    static func combineToPDF(items: [PDFSourceItem]) throws -> Data {
+        guard !items.isEmpty else {
+            throw DocumentProcessingError.emptyInput
+        }
+        if items.count == 1, case .pdf(let data) = items[0] {
+            guard let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.pageCount > 0 else {
+                throw DocumentProcessingError.encodingFailed("PDF")
+            }
+            return data
+        }
+
+        let merged = PDFDocument()
+        for item in items {
+            switch item {
+            case .pdf(let data):
+                guard let source = PDFDocument(data: data), !source.isLocked, source.pageCount > 0 else {
+                    throw DocumentProcessingError.encodingFailed("PDF")
+                }
+                for index in 0..<source.pageCount {
+                    guard let page = source.page(at: index) else { continue }
+                    let pageToInsert = (page.copy() as? PDFPage) ?? page
+                    merged.insert(pageToInsert, at: merged.pageCount)
+                }
+            case .image(let image):
+                autoreleasepool {
+                    let prepared = downscaledImage(image, maxDimension: ExportQuality.high.maxPixelDimension)
+                    if let page = PDFPage(image: prepared) {
+                        merged.insert(page, at: merged.pageCount)
+                    }
+                }
+            }
+        }
+
+        guard merged.pageCount > 0, let data = merged.dataRepresentation(), !data.isEmpty else {
+            throw DocumentProcessingError.encodingFailed("PDF")
+        }
+        return data
+    }
+
+    static func renderPDFPage(at index: Int, in document: PDFDocument, maxDimension: CGFloat = 2048) -> UIImage? {
+        autoreleasepool {
+            guard let page = document.page(at: index) else { return nil }
+            let bounds = page.bounds(for: .mediaBox)
+            guard bounds.width > 0, bounds.height > 0 else { return nil }
+            let scale = min(2.5, maxDimension / max(bounds.width, bounds.height))
+            let targetSize = CGSize(
+                width: max(1, (bounds.width * scale).rounded()),
+                height: max(1, (bounds.height * scale).rounded())
+            )
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            return renderer.image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: targetSize))
+                let cg = context.cgContext
+                cg.translateBy(x: 0, y: targetSize.height)
+                cg.scaleBy(x: targetSize.width / bounds.width, y: -(targetSize.height / bounds.height))
+                cg.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
+                page.draw(with: .mediaBox, to: cg)
+            }
+        }
+    }
+
     static func renderPDFPages(from pdfData: Data, maxPages: Int = 50, maxDimension: CGFloat = 2048) -> [UIImage] {
-        guard let document = PDFDocument(data: pdfData), document.pageCount > 0 else {
+        guard let document = PDFDocument(data: pdfData), !document.isLocked, document.pageCount > 0 else {
             return []
         }
         let count = min(document.pageCount, maxPages)
@@ -235,30 +305,7 @@ struct DocumentImageProcessor: Sendable {
         result.reserveCapacity(count)
 
         for index in 0..<count {
-            let rendered: UIImage? = autoreleasepool {
-                guard let page = document.page(at: index) else { return nil }
-                let bounds = page.bounds(for: .mediaBox)
-                guard bounds.width > 0, bounds.height > 0 else { return nil }
-                let scale = min(2.5, maxDimension / max(bounds.width, bounds.height))
-                let targetSize = CGSize(
-                    width: max(1, (bounds.width * scale).rounded()),
-                    height: max(1, (bounds.height * scale).rounded())
-                )
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = 1.0
-                format.opaque = true
-                let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-                return renderer.image { context in
-                    UIColor.white.setFill()
-                    context.fill(CGRect(origin: .zero, size: targetSize))
-                    let cg = context.cgContext
-                    cg.translateBy(x: 0, y: targetSize.height)
-                    cg.scaleBy(x: targetSize.width / bounds.width, y: -(targetSize.height / bounds.height))
-                    cg.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
-                    page.draw(with: .mediaBox, to: cg)
-                }
-            }
-            if let rendered {
+            if let rendered = renderPDFPage(at: index, in: document, maxDimension: maxDimension) {
                 result.append(rendered)
             }
         }

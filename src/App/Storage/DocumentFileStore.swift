@@ -1,5 +1,7 @@
 import Foundation
+import PDFKit
 import UIKit
+import UniformTypeIdentifiers
 
 enum DocumentFileStoreError: LocalizedError, Equatable {
     case emptyPages
@@ -160,6 +162,98 @@ struct DocumentFileStore: Sendable {
         try data.write(to: metadataFileURL, options: [.atomic])
     }
 
+    static func classifyPickedFile(_ file: PickedDocumentFile) throws -> DocumentImageProcessor.PDFSourceItem {
+        if let contentType = file.contentType {
+            let isAllowedType = contentType.conforms(to: .pdf)
+                || contentType.conforms(to: .image)
+                || contentType == .data
+                || contentType == .item
+            guard isAllowedType else {
+                throw DocumentFileStoreError.unsupportedFile
+            }
+        }
+
+        let isPDFCandidate = file.contentType?.conforms(to: .pdf) == true
+            || file.fileName.lowercased().hasSuffix(".pdf")
+            || file.data.starts(with: Data("%PDF".utf8))
+
+        if isPDFCandidate {
+            guard let pdfDocument = PDFDocument(data: file.data),
+                  !pdfDocument.isLocked,
+                  pdfDocument.pageCount > 0 else {
+                throw DocumentFileStoreError.unsupportedFile
+            }
+            return .pdf(file.data)
+        }
+
+        if let image = UIImage(data: file.data),
+           image.size.width > 0,
+           image.size.height > 0 {
+            return .image(image)
+        }
+
+        throw DocumentFileStoreError.unsupportedFile
+    }
+
+    func createDocument(
+        fromPDFData pdfData: Data,
+        title: String? = nil,
+        notes: String = "",
+        id: UUID = UUID(),
+        date: Date = .now,
+        calendar: Calendar = .current
+    ) throws -> ScannedDocument {
+        guard let pdfDocument = PDFDocument(data: pdfData),
+              !pdfDocument.isLocked,
+              pdfDocument.pageCount > 0 else {
+            throw DocumentFileStoreError.unsupportedFile
+        }
+
+        let resolvedTitle = Self.defaultTitle(preferred: title, date: date)
+        let folderRelative = Self.documentFolderRelativePath(id: id, title: resolvedTitle, date: date, calendar: calendar)
+
+        do {
+            let sourcePDFRelative = "\(folderRelative)/Pages/source.pdf"
+            try writeFile(pdfData, to: sourcePDFRelative)
+
+            var pages: [ScannedPage] = []
+            pages.reserveCapacity(pdfDocument.pageCount)
+
+            for index in 0..<pdfDocument.pageCount {
+                let page = try autoreleasepool {
+                    guard let rendered = DocumentImageProcessor.renderPDFPage(at: index, in: pdfDocument) else {
+                        throw DocumentFileStoreError.unsupportedFile
+                    }
+                    return try saveNewPage(rendered, into: folderRelative, sequence: index + 1)
+                }
+                pages.append(page)
+            }
+
+            guard !pages.isEmpty else { throw DocumentFileStoreError.emptyPages }
+
+            var document = ScannedDocument(
+                id: id,
+                folderRelativePath: folderRelative,
+                title: resolvedTitle,
+                notes: notes,
+                createdAt: date,
+                updatedAt: date,
+                revision: 1,
+                pages: pages,
+                conversions: [],
+                sourcePDFRelativePath: sourcePDFRelative,
+                sourcePDFPageIDs: pages.map(\.id)
+            )
+
+            let artifact = try convert(document: document, to: .pdf, quality: .standard, date: date)
+            document.conversions.append(artifact)
+            return document
+        } catch {
+            removeFolderAndPruneParents(at: folderRelative)
+            throw error
+        }
+    }
+
     func createDocument(
         images: [UIImage],
         title: String? = nil,
@@ -263,17 +357,63 @@ struct DocumentFileStore: Sendable {
         date: Date = .now
     ) throws -> ScannedDocument {
         guard !images.isEmpty else { return document }
+        return try appendItems(images.map { .image($0) }, to: document, date: date)
+    }
+
+    func appendItems(
+        _ items: [DocumentImageProcessor.PDFSourceItem],
+        to document: ScannedDocument,
+        date: Date = .now
+    ) throws -> ScannedDocument {
+        guard !items.isEmpty else { return document }
         var updated = document
         let baseIndex = updated.pages.count
         var writtenPaths: [String] = []
+        var appendedPageIDs: [UUID] = []
+        var nextSequence = baseIndex + 1
+
         do {
-            for (offset, image) in images.enumerated() {
-                let page = try autoreleasepool {
-                    try saveNewPage(image, into: updated.folderRelativePath, sequence: baseIndex + offset + 1)
+            for item in items {
+                switch item {
+                case .pdf(let pdfData):
+                    guard let pdfDocument = PDFDocument(data: pdfData),
+                          !pdfDocument.isLocked,
+                          pdfDocument.pageCount > 0 else {
+                        throw DocumentFileStoreError.unsupportedFile
+                    }
+                    for index in 0..<pdfDocument.pageCount {
+                        let page = try autoreleasepool {
+                            guard let rendered = DocumentImageProcessor.renderPDFPage(at: index, in: pdfDocument) else {
+                                throw DocumentFileStoreError.unsupportedFile
+                            }
+                            return try saveNewPage(rendered, into: updated.folderRelativePath, sequence: nextSequence)
+                        }
+                        nextSequence += 1
+                        writtenPaths.append(page.originalRelativePath)
+                        appendedPageIDs.append(page.id)
+                        updated.pages.append(page)
+                    }
+                case .image(let image):
+                    let page = try autoreleasepool {
+                        try saveNewPage(image, into: updated.folderRelativePath, sequence: nextSequence)
+                    }
+                    nextSequence += 1
+                    writtenPaths.append(page.originalRelativePath)
+                    appendedPageIDs.append(page.id)
+                    updated.pages.append(page)
                 }
-                writtenPaths.append(page.originalRelativePath)
-                updated.pages.append(page)
             }
+
+            if document.hasUnmodifiedSourcePDF,
+               let sourcePDFPath = document.sourcePDFRelativePath,
+               let sourcePDFURL = url(for: sourcePDFPath),
+               let existingPDFData = try? Data(contentsOf: sourcePDFURL),
+               !existingPDFData.isEmpty,
+               let mergedData = try? DocumentImageProcessor.combineToPDF(items: [.pdf(existingPDFData)] + items) {
+                try writeFile(mergedData, to: sourcePDFPath)
+                updated.sourcePDFPageIDs = (document.sourcePDFPageIDs ?? []) + appendedPageIDs
+            }
+
             updated.revision += 1
             updated.updatedAt = date
             return updated
@@ -418,18 +558,6 @@ struct DocumentFileStore: Sendable {
     ) throws -> ConvertedArtifact {
         guard !document.pages.isEmpty else { throw DocumentFileStoreError.emptyPages }
 
-        let pageImages: [UIImage] = try document.pages.map { page in
-            if let pageURL = url(for: page.renderedRelativePath),
-               let image = UIImage(contentsOfFile: pageURL.path) {
-                return image
-            }
-            if let originalURL = url(for: page.originalRelativePath),
-               let originalImage = UIImage(contentsOfFile: originalURL.path) {
-                return DocumentImageProcessor.applyEdit(page.edit, to: originalImage)
-            }
-            throw DocumentFileStoreError.missingSourcePage
-        }
-
         let safeBase = Self.sanitizedFileStem(document.title)
         let qualitySuffix = quality.rawValue
         let stagingToken = Self.shortID(UUID())
@@ -438,7 +566,17 @@ struct DocumentFileStore: Sendable {
         do {
             switch format {
             case .pdf:
-                let pdfData = try DocumentImageProcessor.renderPDF(images: pageImages, quality: quality)
+                let pdfData: Data
+                if document.hasUnmodifiedSourcePDF,
+                   let sourcePDFPath = document.sourcePDFRelativePath,
+                   let sourcePDFURL = url(for: sourcePDFPath),
+                   let originalPDFData = try? Data(contentsOf: sourcePDFURL),
+                   !originalPDFData.isEmpty {
+                    pdfData = originalPDFData
+                } else {
+                    let pageImages = try loadPageImages(for: document)
+                    pdfData = try DocumentImageProcessor.renderPDF(images: pageImages, quality: quality)
+                }
                 let fileName = "\(safeBase)-\(qualitySuffix).\(format.fileExtension)"
                 let finalRelative = "\(document.folderRelativePath)/Exports/\(fileName)"
                 let tempRelative = "\(document.folderRelativePath)/Exports/.tmp-\(stagingToken)-\(fileName)"
@@ -446,6 +584,7 @@ struct DocumentFileStore: Sendable {
                 stagedWrites.append((tempRelative, finalRelative, fileName, Int64(pdfData.count)))
 
             case .jpeg:
+                let pageImages = try loadPageImages(for: document)
                 for (index, image) in pageImages.enumerated() {
                     try autoreleasepool {
                         let data = try DocumentImageProcessor.encodeImage(image, format: .jpeg, quality: quality)
@@ -568,6 +707,20 @@ struct DocumentFileStore: Sendable {
             }
         }
         return directories
+    }
+
+    private func loadPageImages(for document: ScannedDocument) throws -> [UIImage] {
+        try document.pages.map { page in
+            if let pageURL = url(for: page.renderedRelativePath),
+               let image = UIImage(contentsOfFile: pageURL.path) {
+                return image
+            }
+            if let originalURL = url(for: page.originalRelativePath),
+               let originalImage = UIImage(contentsOfFile: originalURL.path) {
+                return DocumentImageProcessor.applyEdit(page.edit, to: originalImage)
+            }
+            throw DocumentFileStoreError.missingSourcePage
+        }
     }
 
     private func saveNewPage(_ image: UIImage, into folderRelative: String, sequence: Int) throws -> ScannedPage {

@@ -345,9 +345,15 @@ final class DocumentLibraryStore {
 
     @discardableResult
     func importPickedFiles(_ files: [PickedDocumentFile], folderID: UUID? = nil) async throws -> ScannedDocument {
-        let extracted: (images: [UIImage], title: String?) = try await Task.detached(priority: .userInitiated) {
-            var images: [UIImage] = []
+        guard !files.isEmpty else {
+            throw DocumentFileStoreError.unsupportedFile
+        }
+        let store = fileStore
+        var created = try await Task.detached(priority: .userInitiated) {
+            var items: [DocumentImageProcessor.PDFSourceItem] = []
+            items.reserveCapacity(files.count)
             var firstBaseName: String?
+            var hasPDF = false
 
             for file in files {
                 if firstBaseName == nil {
@@ -355,24 +361,32 @@ final class DocumentLibraryStore {
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     if !stem.isEmpty { firstBaseName = stem }
                 }
-                let isPDF = file.contentType?.conforms(to: .pdf) == true
-                    || file.fileName.lowercased().hasSuffix(".pdf")
-                    || file.data.starts(with: Data("%PDF".utf8))
-                if isPDF {
-                    let pdfPages = DocumentImageProcessor.renderPDFPages(from: file.data)
-                    images.append(contentsOf: pdfPages)
-                } else if let image = UIImage(data: file.data) {
-                    images.append(image)
+                let classified = try DocumentFileStore.classifyPickedFile(file)
+                if case .pdf = classified {
+                    hasPDF = true
                 }
+                items.append(classified)
             }
 
-            guard !images.isEmpty else {
-                throw DocumentFileStoreError.unsupportedFile
+            if hasPDF {
+                let pdfData = try DocumentImageProcessor.combineToPDF(items: items)
+                return try store.createDocument(fromPDFData: pdfData, title: firstBaseName)
+            } else {
+                let images: [UIImage] = items.compactMap { item in
+                    if case .image(let image) = item { return image }
+                    return nil
+                }
+                return try store.createDocument(images: images, title: firstBaseName, initialFormat: .jpeg)
             }
-            return (images, firstBaseName)
         }.value
 
-        return try await addDocument(images: extracted.images, title: extracted.title, folderID: folderID)
+        if let folderID, let folderIndex = folders.firstIndex(where: { $0.id == folderID }) {
+            created.folderID = folderID
+            folders[folderIndex].updatedAt = .now
+        }
+        documents.insert(created, at: 0)
+        try persist()
+        return created
     }
 
     func updateMetadata(documentID: UUID, title: String, notes: String) async throws {
@@ -404,6 +418,22 @@ final class DocumentLibraryStore {
         let store = fileStore
         var updated = try await Task.detached(priority: .userInitiated) {
             try store.appendPages(images, to: current)
+        }.value
+        guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[index].folderID
+        documents[index] = updated
+        try persist()
+    }
+
+    func appendPickedFiles(_ files: [PickedDocumentFile], to documentID: UUID) async throws {
+        guard !files.isEmpty else {
+            throw DocumentFileStoreError.unsupportedFile
+        }
+        guard let current = document(id: documentID) else { return }
+        let store = fileStore
+        var updated = try await Task.detached(priority: .userInitiated) {
+            let items = try files.map { try DocumentFileStore.classifyPickedFile($0) }
+            return try store.appendItems(items, to: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
         updated.folderID = documents[index].folderID
