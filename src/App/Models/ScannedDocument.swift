@@ -316,6 +316,16 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
         return pages.map(\.id) == originalIDs && pages.allSatisfy { !$0.hasCustomRender }
     }
 
+    var preferredOriginalFormat: DocumentFormat {
+        if sourcePDFRelativePath != nil {
+            return .pdf
+        }
+        if !conversions(for: .pdf).isEmpty && conversions(for: .jpeg).isEmpty {
+            return .pdf
+        }
+        return .jpeg
+    }
+
     var coverPage: ScannedPage? {
         pages.first
     }

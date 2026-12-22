@@ -167,7 +167,8 @@ struct FolderListRow: View {
     let fileStore: DocumentFileStore
     let filesystemRevision: Int
     var isDropTarget: Bool = false
-    var isDimmed: Bool = false
+    var isSelecting: Bool = false
+    var isSelected: Bool = false
 
     private var countLabel: String {
         switch documentCount {
@@ -181,6 +182,13 @@ struct FolderListRow: View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
         HStack(spacing: 12) {
+            if isSelecting {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Color.scanAccent : .secondary)
+                    .transition(.scale.combined(with: .opacity))
+            }
+
             FolderThumbnailView(
                 coverDocuments: coverDocuments,
                 fileStore: fileStore,
@@ -227,7 +235,7 @@ struct FolderListRow: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Color.scanAccent, in: Capsule())
-            } else {
+            } else if !isSelecting {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -240,14 +248,15 @@ struct FolderListRow: View {
             if isDropTarget {
                 shape.strokeBorder(Color.scanAccent, lineWidth: 2.5)
                     .background(Color.scanAccent.opacity(0.08), in: shape)
+            } else if isSelecting && isSelected {
+                shape.strokeBorder(Color.scanAccent, lineWidth: 2)
             }
         }
         .scaleEffect(isDropTarget ? 1.015 : 1.0)
-        .opacity(isDimmed && !isDropTarget ? 0.55 : 1.0)
         .animation(.snappy(duration: 0.18), value: isDropTarget)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isDimmed ? [] : .isButton)
+        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("folder.row.\(folder.id.uuidString)")
     }
 }
@@ -260,7 +269,8 @@ struct FolderGridCard: View {
     let fileStore: DocumentFileStore
     let filesystemRevision: Int
     var isDropTarget: Bool = false
-    var isDimmed: Bool = false
+    var isSelecting: Bool = false
+    var isSelected: Bool = false
 
     private var countPillText: String {
         documentCount == 1 ? "1 doc" : "\(documentCount) docs"
@@ -270,7 +280,7 @@ struct FolderGridCard: View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
         VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .topTrailing) {
+            ZStack {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
@@ -283,16 +293,34 @@ struct FolderGridCard: View {
                         )
                     }
 
-                Text(isDropTarget ? "Drop Here" : countPillText)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(isDropTarget ? Color.scanOnAccent : .white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        isDropTarget ? Color.scanAccent : Color.black.opacity(0.66),
-                        in: Capsule()
-                    )
-                    .padding(8)
+                VStack {
+                    HStack {
+                        if isSelecting {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(isSelected ? Color.scanAccent : .white)
+                                .padding(4)
+                                .background(
+                                    isSelected ? Color.white : Color.black.opacity(0.42),
+                                    in: Circle()
+                                )
+                        }
+
+                        Spacer()
+
+                        Text(isDropTarget ? "Drop Here" : countPillText)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(isDropTarget ? Color.scanOnAccent : .white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                isDropTarget ? Color.scanAccent : Color.black.opacity(0.66),
+                                in: Capsule()
+                            )
+                    }
+                    Spacer()
+                }
+                .padding(8)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -329,14 +357,15 @@ struct FolderGridCard: View {
             if isDropTarget {
                 shape.strokeBorder(Color.scanAccent, lineWidth: 2.5)
                     .background(Color.scanAccent.opacity(0.08), in: shape)
+            } else if isSelecting && isSelected {
+                shape.strokeBorder(Color.scanAccent, lineWidth: 2)
             }
         }
         .scaleEffect(isDropTarget ? 1.025 : 1.0)
-        .opacity(isDimmed && !isDropTarget ? 0.55 : 1.0)
         .animation(.snappy(duration: 0.18), value: isDropTarget)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isDimmed ? [] : .isButton)
+        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("folder.card.\(folder.id.uuidString)")
     }
 }

@@ -30,12 +30,13 @@
 
 ## Key Features
 
-* **Native iPhone document scanning** – Built on Apple's VisionKit (`VNDocumentCameraViewController`) with auto edge detection, perspective correction, multi-page capture, camera photo, Photos library import (converts HEIC/images to JPEG), and Files import (images & multi-page PDFs)
-* **Clean Documents library with folders & drag-and-drop** – Indigo editorial theme with System / Light / Dark modes, compact storage summary, virtual folders with 2×2 cover-page previews, List and uniform 1:1 Grid views, multi-select batch move/delete, native iOS two-finger drag flocking into folders (and floating ungroup banner inside folders), Sort (Date or Name, Asc/Desc), and dedicated sectioned List/Grid Search across all folders
+* **Native iPhone document scanning & lossless imports** – Built on Apple's VisionKit (`VNDocumentCameraViewController`) with auto edge detection, perspective correction, multi-page capture, camera photo, Photos library import (converts images to JPEG), and Files import that keeps imported **PDFs** intact (exact bytes, selectable text, vector clarity) and **images** as JPEG while rejecting unsupported files
+* **Clean Documents library with folders & drag-and-drop** – Indigo editorial theme with System / Light / Dark modes, compact storage summary, virtual folders with 2×2 cover-page previews, List and uniform 1:1 Grid views, unified multi-select across folders and documents, native iOS two-finger drag flocking into folders (and floating ungroup banner inside folders), Sort (Date or Name, Asc/Desc), and dedicated sectioned List/Grid Search across all folders
+* **Batch export (Individual Files or ZIP Archive)** – Select multiple folders and documents to export in one go with global defaults (**Original** / **PDF** / **JPEG** and **High** / **Standard** / **Compact**), one-tap per-document format/quality overrides, and delivery as individual files or a folder-organized `.zip` archive without cluttering each document's saved formats
 * **Independent per-quality JPEG & PDF exports** – Generate and keep separate **High**, **Standard** (default), and **Compact** files for both **JPEG** and **PDF**, preview with QuickLook, and export one or multiple formats via the native iOS Share Sheet
 * **Hybrid non-destructive editing** – Original captured/imported pages stay untouched on disk; combine 90° rotation, interactive crop, document filters (`Original`, `Enhanced`, `Grayscale`, `B&W Doc`), page reorder/delete, native iOS **QuickLook Markup** (annotations, highlights, signatures) inside **Edit**, and one-tap **Reset**
 * **Files-visible storage with automatic sync** – All scans and exports live in `Files › On My iPhone › bro-scanner › Scans/` while metadata is tracked separately in `Application Support/bro-scanner/library.json`; externally deleted files are automatically flagged and restorable with one tap
-* **Responsive & resilient architecture** – Off-main-thread image/PDF encoding, bounded thumbnail caching, constant-descriptor folder watching, staged rollback on partial writes, automatic export filename updates on rename, and corrupted-metadata quarantine
+* **Responsive & resilient architecture** – Unified format handler & import/export pipelines, off-main-thread encoding, bounded thumbnail caching, constant-descriptor folder watching, staged rollback on partial writes, automatic export filename updates on rename, and corrupted-metadata quarantine
 
 ## Screenshots
 
@@ -49,9 +50,9 @@
       <td align="center"><img src="docs/screenshots/dark-document-detail.png" alt="Document Detail (Dark)" width="220"><br><sub>Document Detail</sub></td>
     </tr>
     <tr>
+      <td align="center"><img src="docs/screenshots/dark-batch-export.png" alt="Batch Export (Dark)" width="220"><br><sub>Batch Export &amp; ZIP</sub></td>
       <td align="center"><img src="docs/screenshots/dark-editor.png" alt="Document Editor (Dark)" width="220"><br><sub>Editor &amp; Markup</sub></td>
       <td align="center"><img src="docs/screenshots/dark-settings.png" alt="Settings (Dark)" width="220"><br><sub>Settings</sub></td>
-      <td></td>
     </tr>
   </table>
 </details>
@@ -66,9 +67,9 @@
       <td align="center"><img src="docs/screenshots/light-document-detail.png" alt="Document Detail (Light)" width="220"><br><sub>Document Detail</sub></td>
     </tr>
     <tr>
+      <td align="center"><img src="docs/screenshots/light-batch-export.png" alt="Batch Export (Light)" width="220"><br><sub>Batch Export &amp; ZIP</sub></td>
       <td align="center"><img src="docs/screenshots/light-editor.png" alt="Document Editor (Light)" width="220"><br><sub>Editor &amp; Markup</sub></td>
       <td align="center"><img src="docs/screenshots/light-settings.png" alt="Settings (Light)" width="220"><br><sub>Settings</sub></td>
-      <td></td>
     </tr>
   </table>
 </details>
@@ -104,6 +105,7 @@ To build an unsigned Release `.ipa` locally:
 | [ADR 0002 — Async Storage & Disk Sync](docs/decisions/0002-async-storage-and-watcher-architecture.md) | Off-main-thread encoding, thumbnail caching, constant-FD watching, and rename-on-disk |
 | [ADR 0003 — Hybrid Editing & Markup](docs/decisions/0003-hybrid-markup-and-edit-composition.md) | Non-destructive original retention, QuickLook Markup inside Edit, and transform composition |
 | [ADR 0004 — Virtual Folders & Drag Flocking](docs/decisions/0004-virtual-folders-and-collection-drag-drop.md) | Virtual folders in `library.json`, `UICollectionView` + `UIHostingConfiguration` drag flocking, and sectioned search |
+| [ADR 0005 — Format Handlers & Batch Export](docs/decisions/0005-format-handlers-and-batch-export.md) | Unified `DocumentFormatHandler` / `DocumentFormatRegistry`, lossless PDF import, and folder-aware ZIP batch export |
 | [Feature Specs](docs/specs/) | Reviewed acceptance specs for every engineered milestone |
 
 ## How to Contribute

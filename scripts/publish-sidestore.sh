@@ -35,7 +35,7 @@ exec "$SOURCE_REPO/scripts/publish-app.py" \
   --icon "$ICON_PATH" \
   --name "bro-scanner" \
   --subtitle "Local-first document scanner & PDF/JPEG converter" \
-  --description "Local-first iOS document scanner with VisionKit capture, non-destructive editing and native QuickLook Markup, independent High/Standard/Compact JPEG and PDF exports, and automatic Files app sync." \
+  --description "Local-first iOS document scanner with VisionKit capture, virtual folders & drag flocking, lossless PDF import preservation, batch exports (individual files or folder-structured ZIP with per-document overrides), non-destructive editing and native QuickLook Markup, and automatic Files app sync." \
   --tint "#4338CA" \
   --category utilities \
   --notes "$NOTES" \

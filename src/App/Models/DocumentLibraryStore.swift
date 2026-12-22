@@ -203,52 +203,7 @@ final class DocumentLibraryStore {
     }
 
     func deleteFolder(id: UUID, deleteDocuments: Bool) throws {
-        guard let folderIndex = folders.firstIndex(where: { $0.id == id }) else { return }
-        let previousFolders = folders
-        let previousDocuments = documents
-        let previousWatchedID = activeWatchedDocumentID
-
-        folders.remove(at: folderIndex)
-
-        var removedDocs: [ScannedDocument] = []
-        if deleteDocuments {
-            removedDocs = documents.filter { $0.folderID == id }
-            let removedIDs = Set(removedDocs.map(\.id))
-            documents.removeAll { removedIDs.contains($0.id) }
-            if let active = activeWatchedDocumentID, removedIDs.contains(active) {
-                activeWatchedDocumentID = nil
-            }
-        } else {
-            let now = Date()
-            for index in documents.indices where documents[index].folderID == id {
-                documents[index].folderID = nil
-                documents[index].updatedAt = now
-            }
-        }
-
-        // Defensively lift any future nested child folders to root if parent is deleted.
-        for index in folders.indices where folders[index].parentID == id {
-            folders[index].parentID = nil
-        }
-
-        do {
-            try persist()
-        } catch {
-            folders = previousFolders
-            documents = previousDocuments
-            activeWatchedDocumentID = previousWatchedID
-            throw error
-        }
-
-        if !removedDocs.isEmpty {
-            let store = fileStore
-            let docsToDelete = removedDocs
-            Task.detached(priority: .utility) {
-                for doc in docsToDelete {
-                    store.deleteDocumentFiles(doc)
-                }
-            }
-        }
+        try deleteSelection(folderIDs: [id], documentIDs: [], deleteFolderDocuments: deleteDocuments)
     }
 
     func moveDocuments(_ documentIDs: Set<UUID>, toFolder folderID: UUID?) throws {
@@ -289,30 +244,69 @@ final class DocumentLibraryStore {
     }
 
     func deleteDocuments(_ documentIDs: Set<UUID>) throws {
-        guard !documentIDs.isEmpty else { return }
-        let removedDocs = documents.filter { documentIDs.contains($0.id) }
-        guard !removedDocs.isEmpty else { return }
+        try deleteSelection(folderIDs: [], documentIDs: documentIDs, deleteFolderDocuments: false)
+    }
 
+    func deleteSelection(
+        folderIDs: Set<UUID>,
+        documentIDs: Set<UUID>,
+        deleteFolderDocuments: Bool
+    ) throws {
+        guard !folderIDs.isEmpty || !documentIDs.isEmpty else { return }
+
+        let previousFolders = folders
         let previousDocuments = documents
         let previousWatchedID = activeWatchedDocumentID
 
-        documents.removeAll { documentIDs.contains($0.id) }
-        if let active = activeWatchedDocumentID, documentIDs.contains(active) {
+        let validFolderIDs = Set(folders.filter { folderIDs.contains($0.id) }.map(\.id))
+        folders.removeAll { validFolderIDs.contains($0.id) }
+
+        var docsToRemoveIDs = documentIDs
+        if deleteFolderDocuments && !validFolderIDs.isEmpty {
+            for doc in documents where doc.folderID.map(validFolderIDs.contains) == true {
+                docsToRemoveIDs.insert(doc.id)
+            }
+        }
+
+        let removedDocs = documents.filter { docsToRemoveIDs.contains($0.id) }
+        documents.removeAll { docsToRemoveIDs.contains($0.id) }
+
+        if !deleteFolderDocuments && !validFolderIDs.isEmpty {
+            let now = Date()
+            for index in documents.indices where documents[index].folderID.map(validFolderIDs.contains) == true {
+                documents[index].folderID = nil
+                documents[index].updatedAt = now
+            }
+        }
+
+        // Defensively lift any child folders to root if their parent folder was deleted.
+        if !validFolderIDs.isEmpty {
+            for index in folders.indices where folders[index].parentID.map(validFolderIDs.contains) == true {
+                folders[index].parentID = nil
+            }
+        }
+
+        if let active = activeWatchedDocumentID, docsToRemoveIDs.contains(active) {
             activeWatchedDocumentID = nil
         }
+
+        guard !validFolderIDs.isEmpty || !removedDocs.isEmpty else { return }
 
         do {
             try persist()
         } catch {
+            folders = previousFolders
             documents = previousDocuments
             activeWatchedDocumentID = previousWatchedID
             throw error
         }
 
-        let store = fileStore
-        Task.detached(priority: .utility) {
-            for doc in removedDocs {
-                store.deleteDocumentFiles(doc)
+        if !removedDocs.isEmpty {
+            let store = fileStore
+            Task.detached(priority: .utility) {
+                for doc in removedDocs {
+                    store.deleteDocumentFiles(doc)
+                }
             }
         }
     }
@@ -345,39 +339,10 @@ final class DocumentLibraryStore {
 
     @discardableResult
     func importPickedFiles(_ files: [PickedDocumentFile], folderID: UUID? = nil) async throws -> ScannedDocument {
-        guard !files.isEmpty else {
-            throw DocumentFileStoreError.unsupportedFile
-        }
         let store = fileStore
         var created = try await Task.detached(priority: .userInitiated) {
-            var items: [DocumentImageProcessor.PDFSourceItem] = []
-            items.reserveCapacity(files.count)
-            var firstBaseName: String?
-            var hasPDF = false
-
-            for file in files {
-                if firstBaseName == nil {
-                    let stem = URL(fileURLWithPath: file.fileName).deletingPathExtension().lastPathComponent
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !stem.isEmpty { firstBaseName = stem }
-                }
-                let classified = try DocumentFileStore.classifyPickedFile(file)
-                if case .pdf = classified {
-                    hasPDF = true
-                }
-                items.append(classified)
-            }
-
-            if hasPDF {
-                let pdfData = try DocumentImageProcessor.combineToPDF(items: items)
-                return try store.createDocument(fromPDFData: pdfData, title: firstBaseName)
-            } else {
-                let images: [UIImage] = items.compactMap { item in
-                    if case .image(let image) = item { return image }
-                    return nil
-                }
-                return try store.createDocument(images: images, title: firstBaseName, initialFormat: .jpeg)
-            }
+            let prepared = try DocumentImportPipeline.prepare(files: files)
+            return try store.createDocument(from: prepared)
         }.value
 
         if let folderID, let folderIndex = folders.firstIndex(where: { $0.id == folderID }) {
@@ -426,14 +391,11 @@ final class DocumentLibraryStore {
     }
 
     func appendPickedFiles(_ files: [PickedDocumentFile], to documentID: UUID) async throws {
-        guard !files.isEmpty else {
-            throw DocumentFileStoreError.unsupportedFile
-        }
         guard let current = document(id: documentID) else { return }
         let store = fileStore
         var updated = try await Task.detached(priority: .userInitiated) {
-            let items = try files.map { try DocumentFileStore.classifyPickedFile($0) }
-            return try store.appendItems(items, to: current)
+            let sources = try DocumentImportPipeline.classifyAll(files)
+            return try store.appendSources(sources, to: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
         updated.folderID = documents[index].folderID

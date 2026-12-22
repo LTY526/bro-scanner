@@ -195,9 +195,24 @@ struct SharePayload: Identifiable {
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let urls: [URL]
+    var onCompletion: (@MainActor (Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let completion = onCompletion
+        controller.completionWithItemsHandler = { _, completed, _, _ in
+            guard let completion else { return }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    completion(completed)
+                }
+            } else {
+                DispatchQueue.main.async {
+                    completion(completed)
+                }
+            }
+        }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

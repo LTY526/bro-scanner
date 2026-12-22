@@ -196,12 +196,22 @@ final class BroScannerUITests: XCTestCase {
         XCTAssertTrue(selectToggle.waitForExistence(timeout: 3))
         selectToggle.tap()
 
+        // Selecting all at root selects both Receipts folder and ungrouped docs -> Move disabled, Export enabled
         let selectAll = app.buttons["home.selectAll"]
         XCTAssertTrue(selectAll.waitForExistence(timeout: 3))
         selectAll.tap()
 
+        let exportButton = app.buttons["home.selectionExport"]
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(exportButton.isEnabled)
+
         let moveButton = app.buttons["home.selectionMove"]
         XCTAssertTrue(moveButton.waitForExistence(timeout: 3))
+        XCTAssertFalse(moveButton.isEnabled)
+
+        // Deselect Receipts folder so only documents are selected -> Move becomes enabled
+        app.staticTexts["Receipts"].tap()
+        XCTAssertTrue(moveButton.isEnabled)
         moveButton.tap()
 
         let moveTarget = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Receipts'")).firstMatch
@@ -226,6 +236,76 @@ final class BroScannerUITests: XCTestCase {
     }
 
     @MainActor
+    func testBatchExportModalForFoldersAndDocumentsWithOverrides() {
+        let app = launchApp(seeded: true)
+
+        XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 5))
+
+        // Create a folder and move one document into it so we test mixed folder + document batch export
+        app.buttons["home.add"].tap()
+        app.buttons["New Folder"].tap()
+        let folderField = app.alerts["New Folder"].textFields["Folder name"]
+        XCTAssertTrue(folderField.waitForExistence(timeout: 3))
+        folderField.typeText("Work")
+        app.alerts["New Folder"].buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["Work"].waitForExistence(timeout: 3))
+
+        app.staticTexts["Studio Equipment Invoice"].tap()
+        app.buttons["detail.folderButton"].tap()
+        let workOption = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Work'")).firstMatch
+        XCTAssertTrue(workOption.waitForExistence(timeout: 3))
+        workOption.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // Enter select mode, select all (Work folder + remaining ungrouped documents), and open Batch Export modal
+        let selectToggle = app.buttons["home.selectToggle"]
+        XCTAssertTrue(selectToggle.waitForExistence(timeout: 5))
+        selectToggle.tap()
+
+        app.buttons["home.selectAll"].tap()
+        XCTAssertFalse(app.buttons["home.selectionMove"].isEnabled)
+
+        let exportButton = app.buttons["home.selectionExport"]
+        XCTAssertTrue(exportButton.isEnabled)
+        exportButton.tap()
+
+        // Verify modal shows defaults, delivery mode, and all 3 expanded documents
+        XCTAssertTrue(app.navigationBars["Batch Export"].waitForExistence(timeout: 5))
+        let formatPicker = app.segmentedControls["batchExport.defaultFormat"]
+        let qualityPicker = app.segmentedControls["batchExport.defaultQuality"]
+        let deliveryPicker = app.segmentedControls["batchExport.deliveryMode"]
+        XCTAssertTrue(formatPicker.waitForExistence(timeout: 3))
+        XCTAssertTrue(qualityPicker.exists)
+        XCTAssertTrue(deliveryPicker.exists)
+
+        XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].exists)
+        XCTAssertTrue(app.staticTexts["Accreditation Certificate"].exists)
+        XCTAssertTrue(app.staticTexts["Lease Agreement"].exists)
+
+        // Change defaults and switch to ZIP Archive to verify Archive Name field appears
+        formatPicker.buttons["PDF"].tap()
+        qualityPicker.buttons["Compact"].tap()
+        deliveryPicker.buttons["ZIP Archive"].tap()
+        XCTAssertTrue(app.textFields["batchExport.archiveName"].waitForExistence(timeout: 3))
+
+        // Override the first document's format via its pill menu and verify Reset Override appears
+        let firstFormatPill = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batchExport.docFormat.'")).firstMatch
+        XCTAssertTrue(firstFormatPill.waitForExistence(timeout: 3))
+        firstFormatPill.tap()
+        let jpegMenuChoice = app.collectionViews.buttons["JPEG"].firstMatch
+        XCTAssertTrue(jpegMenuChoice.waitForExistence(timeout: 3))
+        jpegMenuChoice.tap()
+
+        let resetOverrides = app.buttons["batchExport.resetOverrides"]
+        XCTAssertTrue(resetOverrides.waitForExistence(timeout: 3))
+        resetOverrides.tap()
+        XCTAssertFalse(resetOverrides.exists)
+
+        app.buttons["batchExport.cancel"].tap()
+        XCTAssertTrue(app.buttons["home.selectCancel"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
     func testCaptureReadmeScreenshots() throws {
         guard ProcessInfo.processInfo.environment["BRO_SCANNER_CAPTURE_SCREENSHOTS"] == "1" else {
             throw XCTSkip("Set BRO_SCANNER_CAPTURE_SCREENSHOTS=1 to capture README screenshots.")
@@ -242,17 +322,22 @@ final class BroScannerUITests: XCTestCase {
         for mode in ["dark", "light"] {
             let app = launchApp(seeded: true, appearance: mode)
             XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 5))
-            sleep(1)
-            try snap("\(mode)-documents-list")
 
-            app.segmentedControls["home.viewMode"].buttons["Grid"].tap()
-            sleep(1)
-            try snap("\(mode)-documents-grid")
+            // Create a Receipts folder and move Studio Equipment Invoice into it so List/Grid/Batch Export show folders
+            app.buttons["home.add"].tap()
+            app.buttons["New Folder"].tap()
+            let folderField = app.alerts["New Folder"].textFields["Folder name"]
+            XCTAssertTrue(folderField.waitForExistence(timeout: 3))
+            folderField.typeText("Receipts")
+            app.alerts["New Folder"].buttons["Create"].tap()
+            XCTAssertTrue(app.staticTexts["Receipts"].waitForExistence(timeout: 3))
 
-            app.segmentedControls["home.viewMode"].buttons["List"].tap()
-            XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 3))
             app.staticTexts["Studio Equipment Invoice"].tap()
             XCTAssertTrue(app.buttons["detail.editButton"].waitForExistence(timeout: 5))
+            app.buttons["detail.folderButton"].tap()
+            let receiptsOption = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Receipts'")).firstMatch
+            XCTAssertTrue(receiptsOption.waitForExistence(timeout: 3))
+            receiptsOption.tap()
             sleep(1)
             try snap("\(mode)-document-detail")
 
@@ -264,6 +349,38 @@ final class BroScannerUITests: XCTestCase {
             app.buttons["Cancel"].tap()
             XCTAssertTrue(app.buttons["detail.editButton"].waitForExistence(timeout: 5))
             app.navigationBars.buttons.element(boundBy: 0).tap()
+
+            XCTAssertTrue(app.staticTexts["Receipts"].waitForExistence(timeout: 5))
+            sleep(1)
+            try snap("\(mode)-documents-list")
+
+            app.segmentedControls["home.viewMode"].buttons["Grid"].tap()
+            sleep(1)
+            try snap("\(mode)-documents-grid")
+
+            app.segmentedControls["home.viewMode"].buttons["List"].tap()
+            XCTAssertTrue(app.buttons["home.selectToggle"].waitForExistence(timeout: 3))
+            app.buttons["home.selectToggle"].tap()
+            app.buttons["home.selectAll"].tap()
+            app.buttons["home.selectionExport"].tap()
+            XCTAssertTrue(app.navigationBars["Batch Export"].waitForExistence(timeout: 5))
+
+            // Showcase ZIP Archive mode + one custom per-document override
+            app.segmentedControls["batchExport.deliveryMode"].buttons["ZIP Archive"].tap()
+            let firstFormatPill = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batchExport.docFormat.'")).firstMatch
+            if firstFormatPill.waitForExistence(timeout: 3) {
+                firstFormatPill.tap()
+                let pdfChoice = app.collectionViews.buttons["PDF"].firstMatch
+                if pdfChoice.waitForExistence(timeout: 3) {
+                    pdfChoice.tap()
+                }
+            }
+            sleep(1)
+            try snap("\(mode)-batch-export")
+
+            app.buttons["batchExport.cancel"].tap()
+            XCTAssertTrue(app.buttons["home.selectCancel"].waitForExistence(timeout: 3))
+            app.buttons["home.selectCancel"].tap()
 
             app.tabBars.buttons["Settings"].tap()
             XCTAssertTrue(app.buttons["settings.appearance.light"].waitForExistence(timeout: 5))

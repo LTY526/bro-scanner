@@ -31,6 +31,7 @@ private struct FolderRenderSignature: Equatable {
     let filesystemRevision: Int
     let viewMode: LibraryViewMode
     let isSelecting: Bool
+    let isSelected: Bool
     let isDropTarget: Bool
 }
 
@@ -55,12 +56,15 @@ struct LibraryCollectionView: UIViewControllerRepresentable {
     let showsViewModePicker: Bool
     let viewMode: LibraryViewMode
     let isSelecting: Bool
+    let selectedFolderIDs: Set<UUID>
     let selectedDocumentIDs: Set<UUID>
     let filesystemRevision: Int
 
     let onChangeViewMode: (LibraryViewMode) -> Void
     let onRefresh: () -> Void
     let onOpenFolder: (UUID) -> Void
+    let onToggleSelectFolder: (UUID) -> Void
+    let onBeginSelectingFolder: (UUID) -> Void
     let onRenameFolder: (DocumentFolder) -> Void
     let onDeleteFolder: (DocumentFolder) -> Void
     let onOpenDocument: (UUID) -> Void
@@ -352,6 +356,7 @@ final class LibraryCollectionViewController: UIViewController,
             let bytes = currentProps.library.totalBytes(inFolder: folderID)
             let covers = currentProps.library.coverDocuments(inFolder: folderID, limit: 4)
             let isDropTarget = self.highlightedDropFolderID == folderID
+            let isSelected = currentProps.selectedFolderIDs.contains(folderID)
 
             cell.backgroundConfiguration = .clear()
             cell.contentConfiguration = UIHostingConfiguration {
@@ -366,7 +371,8 @@ final class LibraryCollectionViewController: UIViewController,
                             fileStore: currentProps.library.fileStore,
                             filesystemRevision: currentProps.filesystemRevision,
                             isDropTarget: isDropTarget,
-                            isDimmed: currentProps.isSelecting
+                            isSelecting: currentProps.isSelecting,
+                            isSelected: isSelected
                         )
                     case .grid:
                         FolderGridCard(
@@ -377,7 +383,8 @@ final class LibraryCollectionViewController: UIViewController,
                             fileStore: currentProps.library.fileStore,
                             filesystemRevision: currentProps.filesystemRevision,
                             isDropTarget: isDropTarget,
-                            isDimmed: currentProps.isSelecting
+                            isSelecting: currentProps.isSelecting,
+                            isSelected: isSelected
                         )
                     }
                 }
@@ -571,6 +578,7 @@ final class LibraryCollectionViewController: UIViewController,
                 filesystemRevision: newProps.filesystemRevision,
                 viewMode: newProps.viewMode,
                 isSelecting: newProps.isSelecting,
+                isSelected: newProps.selectedFolderIDs.contains(folder.id),
                 isDropTarget: highlightedDropFolderID == folder.id
             )
             newFolderSignatures[folder.id] = sig
@@ -690,8 +698,11 @@ final class LibraryCollectionViewController: UIViewController,
         case .header:
             break
         case .folder(let folderID):
-            guard !props.isSelecting else { return }
-            props.onOpenFolder(folderID)
+            if props.isSelecting {
+                props.onToggleSelectFolder(folderID)
+            } else {
+                props.onOpenFolder(folderID)
+            }
         case .document(let docID):
             if props.isSelecting {
                 props.onToggleSelectDocument(docID)
@@ -728,6 +739,9 @@ final class LibraryCollectionViewController: UIViewController,
                     UIAction(title: "Rename", image: UIImage(systemName: "pencil")) { [weak self] _ in
                         guard let self, let folder = self.folderByID[folderID] else { return }
                         self.props.onRenameFolder(folder)
+                    },
+                    UIAction(title: "Select", image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in
+                        self?.props.onBeginSelectingFolder(folderID)
                     },
                     UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                         guard let self, let folder = self.folderByID[folderID] else { return }

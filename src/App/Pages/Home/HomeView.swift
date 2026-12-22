@@ -48,8 +48,10 @@ struct HomeView: View {
     @FocusState private var isSearchFocused: Bool
 
     @State private var isSelecting = false
+    @State private var selectedFolderIDs: Set<UUID> = []
     @State private var selectedDocumentIDs: Set<UUID> = []
     @State private var confirmingBatchDelete = false
+    @State private var batchExportRequest: BatchExportRequest?
 
     @State private var showingScanner = false
     @State private var showingCamera = false
@@ -159,9 +161,29 @@ struct HomeView: View {
         library.folders.filter { $0.parentID == nil }.count
     }
 
-    private var allVisibleDocumentsSelected: Bool {
-        !displayedDocuments.isEmpty
+    private var allVisibleItemsSelected: Bool {
+        let hasVisible = !displayedFolders.isEmpty || !displayedDocuments.isEmpty
+        guard hasVisible else { return false }
+        return displayedFolders.allSatisfy { selectedFolderIDs.contains($0.id) }
             && displayedDocuments.allSatisfy { selectedDocumentIDs.contains($0.id) }
+    }
+
+    private var totalSelectedCount: Int {
+        selectedFolderIDs.count + selectedDocumentIDs.count
+    }
+
+    private var resolvedBatchExportItems: [BatchExportDocumentItem] {
+        BatchExportEngine.resolveItems(
+            selectedFolderIDs: selectedFolderIDs,
+            selectedDocumentIDs: selectedDocumentIDs,
+            folders: displayedFolders,
+            allFolders: library.folders,
+            documents: library.documents
+        )
+    }
+
+    private var selectedFoldersContainDocuments: Bool {
+        selectedFolderIDs.contains { library.documentCount(inFolder: $0) > 0 }
     }
 
     var body: some View {
@@ -219,6 +241,7 @@ struct HomeView: View {
                     showsViewModePicker: hasAnyVisibleItems,
                     viewMode: viewMode,
                     isSelecting: isSelecting,
+                    selectedFolderIDs: selectedFolderIDs,
                     selectedDocumentIDs: selectedDocumentIDs,
                     filesystemRevision: library.filesystemRevision,
                     onChangeViewMode: { mode in
@@ -229,6 +252,17 @@ struct HomeView: View {
                     },
                     onOpenFolder: { id in
                         selectedFolderID = id
+                    },
+                    onToggleSelectFolder: { id in
+                        toggleFolderSelection(for: id)
+                    },
+                    onBeginSelectingFolder: { id in
+                        AppHaptics.selection()
+                        withAnimation(.snappy(duration: 0.2)) {
+                            isSelecting = true
+                            selectedFolderIDs = [id]
+                            selectedDocumentIDs.removeAll()
+                        }
                     },
                     onRenameFolder: { folder in
                         renameFolderDraft = folder.name
@@ -247,6 +281,7 @@ struct HomeView: View {
                         AppHaptics.selection()
                         withAnimation(.snappy(duration: 0.2)) {
                             isSelecting = true
+                            selectedFolderIDs.removeAll()
                             selectedDocumentIDs = [id]
                         }
                     },
@@ -328,15 +363,17 @@ struct HomeView: View {
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(allVisibleDocumentsSelected ? "Deselect All" : "Select All") {
+                    Button(allVisibleItemsSelected ? "Deselect All" : "Select All") {
                         AppHaptics.selection()
-                        if allVisibleDocumentsSelected {
+                        if allVisibleItemsSelected {
+                            selectedFolderIDs.removeAll()
                             selectedDocumentIDs.removeAll()
                         } else {
+                            selectedFolderIDs = Set(displayedFolders.map(\.id))
                             selectedDocumentIDs = Set(displayedDocuments.map(\.id))
                         }
                     }
-                    .disabled(displayedDocuments.isEmpty)
+                    .disabled(displayedFolders.isEmpty && displayedDocuments.isEmpty)
                     .accessibilityIdentifier("home.selectAll")
                 }
             } else {
@@ -359,7 +396,7 @@ struct HomeView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !displayedDocuments.isEmpty {
+                    if !displayedDocuments.isEmpty || !displayedFolders.isEmpty {
                         selectModeButton
                     }
                     sortMenuButton
@@ -374,15 +411,16 @@ struct HomeView: View {
             if let folderID, library.folder(id: folderID) == nil {
                 dismiss()
             }
+            pruneSelectionToVisibleItems()
         }
         .onChange(of: library.documents) { _, _ in
-            pruneSelectionToVisibleDocuments()
+            pruneSelectionToVisibleItems()
         }
         .onChange(of: searchText) { _, _ in
-            pruneSelectionToVisibleDocuments()
+            pruneSelectionToVisibleItems()
         }
         .onChange(of: searchScope) { _, _ in
-            pruneSelectionToVisibleDocuments()
+            pruneSelectionToVisibleItems()
         }
         .fullScreenCover(isPresented: $showingScanner) {
             DocumentCameraScanner(
@@ -436,6 +474,11 @@ struct HomeView: View {
                 showsCurrentCheckmark: request.showsCurrentCheckmark
             ) { targetFolderID in
                 handleMoveDocuments(request.documentIDs, toFolder: targetFolderID)
+            }
+        }
+        .sheet(item: $batchExportRequest) { request in
+            BatchExportSheet(request: request) {
+                exitSelectionMode()
             }
         }
         .photosPicker(
@@ -560,23 +603,31 @@ struct HomeView: View {
         } message: { doc in
             Text("This deletes “\(doc.title)” and all its converted files from \(DocumentFileStore.filesDisplayPath).")
         }
-        .alert(
-            selectedDocumentIDs.count == 1 ? "Delete 1 document?" : "Delete \(selectedDocumentIDs.count) documents?",
-            isPresented: $confirmingBatchDelete
+        .confirmationDialog(
+            batchDeleteDialogTitle,
+            isPresented: $confirmingBatchDelete,
+            titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
-                let ids = selectedDocumentIDs
-                do {
-                    try library.deleteDocuments(ids)
-                    AppHaptics.success()
-                    exitSelectionMode()
-                } catch {
-                    errorMessage = error.localizedDescription
+            if !selectedFolderIDs.isEmpty && selectedFoldersContainDocuments {
+                Button(
+                    selectedDocumentIDs.isEmpty
+                        ? "Delete Folders & Ungroup Docs"
+                        : "Delete Selected & Ungroup Folder Docs",
+                    role: .destructive
+                ) {
+                    performBatchDelete(deleteFolderDocuments: false)
+                }
+                Button("Delete Everything", role: .destructive) {
+                    performBatchDelete(deleteFolderDocuments: true)
+                }
+            } else {
+                Button("Delete", role: .destructive) {
+                    performBatchDelete(deleteFolderDocuments: true)
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes the selected documents and all their converted files from \(DocumentFileStore.filesDisplayPath).")
+            Text(batchDeleteDialogMessage)
         }
         .alert("Couldn’t complete action", isPresented: Binding(
             get: { errorMessage != nil },
@@ -598,12 +649,44 @@ struct HomeView: View {
 
     private var navigationBarTitle: String {
         if isSelecting {
-            return selectedDocumentIDs.isEmpty ? "Select Documents" : "\(selectedDocumentIDs.count) Selected"
+            return totalSelectedCount == 0 ? "Select Items" : "\(totalSelectedCount) Selected"
         }
         if let currentFolder {
             return currentFolder.name
         }
         return ""
+    }
+
+    private var batchDeleteDialogTitle: String {
+        let folderCount = selectedFolderIDs.count
+        let docCount = selectedDocumentIDs.count
+        switch (folderCount, docCount) {
+        case (0, let d):
+            return d == 1 ? "Delete 1 document?" : "Delete \(d) documents?"
+        case (let f, 0):
+            return f == 1 ? "Delete 1 folder?" : "Delete \(f) folders?"
+        case (let f, let d):
+            let fLabel = f == 1 ? "1 folder" : "\(f) folders"
+            let dLabel = d == 1 ? "1 document" : "\(d) documents"
+            return "Delete \(fLabel) & \(dLabel)?"
+        }
+    }
+
+    private var batchDeleteDialogMessage: String {
+        if !selectedFolderIDs.isEmpty && selectedFoldersContainDocuments {
+            let folderDocCount = selectedFolderIDs.reduce(0) { $0 + library.documentCount(inFolder: $1) }
+            let folderDocsLabel = folderDocCount == 1 ? "1 document" : "\(folderDocCount) documents"
+            if selectedDocumentIDs.isEmpty {
+                return "Selected folders contain \(folderDocsLabel). Choose whether to ungroup them or delete everything from \(DocumentFileStore.filesDisplayPath)."
+            }
+            return "Selected folders also contain \(folderDocsLabel). Choose whether to ungroup folder documents or delete everything from \(DocumentFileStore.filesDisplayPath)."
+        }
+        if !selectedFolderIDs.isEmpty && selectedDocumentIDs.isEmpty {
+            return selectedFolderIDs.count == 1
+                ? "Delete the selected empty folder?"
+                : "Delete the \(selectedFolderIDs.count) selected empty folders?"
+        }
+        return "This deletes the selected items and all their converted files from \(DocumentFileStore.filesDisplayPath)."
     }
 
     private var folderDeleteDialogTitle: String {
@@ -616,13 +699,14 @@ struct HomeView: View {
             AppHaptics.selection()
             withAnimation(.snappy(duration: 0.2)) {
                 isSelecting = true
+                selectedFolderIDs.removeAll()
                 selectedDocumentIDs.removeAll()
             }
         } label: {
             Image(systemName: "checkmark.circle")
                 .font(.subheadline.weight(.semibold))
         }
-        .accessibilityLabel("Select documents")
+        .accessibilityLabel("Select items")
         .accessibilityIdentifier("home.selectToggle")
     }
 
@@ -735,10 +819,31 @@ struct HomeView: View {
     }
 
     private var selectionActionBar: some View {
-        let count = selectedDocumentIDs.count
-        let hasSelection = count > 0
+        let exportItems = resolvedBatchExportItems
+        let canExport = !exportItems.isEmpty
+        let canMove = !selectedDocumentIDs.isEmpty && selectedFolderIDs.isEmpty
+        let canDelete = totalSelectedCount > 0
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
+            Button {
+                batchExportRequest = BatchExportRequest(items: exportItems)
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(canExport ? Color.scanOnAccent : Color.secondary)
+                    .background(
+                        canExport ? Color.scanAccent : Color.primary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canExport)
+            .accessibilityIdentifier("home.selectionExport")
+
             Button {
                 let selectedDocs = displayedDocuments.filter { selectedDocumentIDs.contains($0.id) }
                 let distinctFolderIDs = Set(selectedDocs.map(\.folderID))
@@ -751,16 +856,18 @@ struct HomeView: View {
             } label: {
                 Label("Move", systemImage: "folder")
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .foregroundStyle(hasSelection ? Color.scanOnAccent : Color.secondary)
+                    .foregroundStyle(canMove ? Color.scanAccent : Color.secondary)
                     .background(
-                        hasSelection ? Color.scanAccent : Color.primary.opacity(0.08),
+                        canMove ? Color.scanAccent.opacity(0.14) : Color.primary.opacity(0.08),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
             }
             .buttonStyle(.plain)
-            .disabled(!hasSelection)
+            .disabled(!canMove)
             .accessibilityIdentifier("home.selectionMove")
 
             Button(role: .destructive) {
@@ -768,16 +875,18 @@ struct HomeView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .foregroundStyle(hasSelection ? Color.red : Color.secondary)
+                    .foregroundStyle(canDelete ? Color.red : Color.secondary)
                     .background(
-                        hasSelection ? Color.red.opacity(0.14) : Color.primary.opacity(0.08),
+                        canDelete ? Color.red.opacity(0.14) : Color.primary.opacity(0.08),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
             }
             .buttonStyle(.plain)
-            .disabled(!hasSelection)
+            .disabled(!canDelete)
             .accessibilityIdentifier("home.selectionDelete")
         }
         .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
@@ -882,6 +991,15 @@ struct HomeView: View {
         .accessibilityIdentifier("home.add")
     }
 
+    private func toggleFolderSelection(for folderID: UUID) {
+        AppHaptics.selection()
+        if selectedFolderIDs.contains(folderID) {
+            selectedFolderIDs.remove(folderID)
+        } else {
+            selectedFolderIDs.insert(folderID)
+        }
+    }
+
     private func toggleSelection(for docID: UUID) {
         AppHaptics.selection()
         if selectedDocumentIDs.contains(docID) {
@@ -894,14 +1012,33 @@ struct HomeView: View {
     private func exitSelectionMode() {
         withAnimation(.snappy(duration: 0.2)) {
             isSelecting = false
+            selectedFolderIDs.removeAll()
             selectedDocumentIDs.removeAll()
         }
     }
 
-    private func pruneSelectionToVisibleDocuments() {
+    private func pruneSelectionToVisibleItems() {
         guard isSelecting else { return }
-        let visibleIDs = Set(displayedDocuments.map(\.id))
-        selectedDocumentIDs.formIntersection(visibleIDs)
+        let visibleFolderIDs = Set(displayedFolders.map(\.id))
+        selectedFolderIDs.formIntersection(visibleFolderIDs)
+        let visibleDocIDs = Set(displayedDocuments.map(\.id))
+        selectedDocumentIDs.formIntersection(visibleDocIDs)
+    }
+
+    private func performBatchDelete(deleteFolderDocuments: Bool) {
+        let folderIDs = selectedFolderIDs
+        let docIDs = selectedDocumentIDs
+        do {
+            try library.deleteSelection(
+                folderIDs: folderIDs,
+                documentIDs: docIDs,
+                deleteFolderDocuments: deleteFolderDocuments
+            )
+            AppHaptics.success()
+            exitSelectionMode()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func handleMoveDocuments(_ docIDs: Set<UUID>, toFolder targetFolderID: UUID?) {
@@ -909,7 +1046,9 @@ struct HomeView: View {
             try library.moveDocuments(docIDs, toFolder: targetFolderID)
             AppHaptics.success()
             if isSelecting {
-                if selectedDocumentIDs.isSubset(of: docIDs) {
+                if selectedFolderIDs.isEmpty
+                    && !selectedDocumentIDs.isEmpty
+                    && selectedDocumentIDs.isSubset(of: docIDs) {
                     exitSelectionMode()
                 } else {
                     selectedDocumentIDs.subtract(docIDs)
@@ -963,13 +1102,7 @@ struct HomeView: View {
         isImporting = true
         Task {
             defer { isImporting = false }
-            var images: [UIImage] = []
-            for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    images.append(image)
-                }
-            }
+            let images = await DocumentImportPipeline.loadImages(from: items)
             guard !images.isEmpty else {
                 errorMessage = "Couldn’t load the selected photos."
                 return

@@ -148,13 +148,7 @@ struct DocumentDetailView: View {
             let picked = items
             appendPhotoItems = []
             Task {
-                var images: [UIImage] = []
-                for item in picked {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        images.append(image)
-                    }
-                }
+                let images = await DocumentImportPipeline.loadImages(from: picked)
                 if !images.isEmpty {
                     appendPages(images)
                 }

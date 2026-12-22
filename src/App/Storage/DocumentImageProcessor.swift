@@ -226,12 +226,7 @@ struct DocumentImageProcessor: Sendable {
         return data
     }
 
-    enum PDFSourceItem {
-        case pdf(Data)
-        case image(UIImage)
-    }
-
-    static func combineToPDF(items: [PDFSourceItem]) throws -> Data {
+    static func combineToPDF(items: [ImportedDocumentSource]) throws -> Data {
         guard !items.isEmpty else {
             throw DocumentProcessingError.emptyInput
         }
