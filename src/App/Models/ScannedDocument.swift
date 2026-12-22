@@ -220,9 +220,32 @@ private struct LossyConvertedArtifact: Decodable {
     }
 }
 
+struct DocumentFolder: Identifiable, Codable, Equatable, Hashable, Sendable {
+    let id: UUID
+    var name: String
+    var parentID: UUID?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        parentID: UUID? = nil,
+        createdAt: Date = .now,
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.name = name
+        self.parentID = parentID
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
 struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: UUID
     var folderRelativePath: String
+    var folderID: UUID?
     var title: String
     var notes: String
     var createdAt: Date
@@ -234,6 +257,7 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
     init(
         id: UUID,
         folderRelativePath: String,
+        folderID: UUID? = nil,
         title: String,
         notes: String,
         createdAt: Date,
@@ -244,6 +268,7 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
     ) {
         self.id = id
         self.folderRelativePath = folderRelativePath
+        self.folderID = folderID
         self.title = title
         self.notes = notes
         self.createdAt = createdAt
@@ -254,13 +279,14 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, folderRelativePath, title, notes, createdAt, updatedAt, revision, pages, conversions
+        case id, folderRelativePath, folderID, title, notes, createdAt, updatedAt, revision, pages, conversions
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         folderRelativePath = try container.decode(String.self, forKey: .folderRelativePath)
+        folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
         title = try container.decode(String.self, forKey: .title)
         notes = try container.decode(String.self, forKey: .notes)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
@@ -300,8 +326,33 @@ struct ScannedDocument: Identifiable, Codable, Equatable, Hashable, Sendable {
 }
 
 struct DocumentLibrarySnapshot: Codable, Equatable, Sendable {
-    var version: Int = 1
+    var version: Int = 2
+    var folders: [DocumentFolder] = []
     var documents: [ScannedDocument] = []
+
+    init(version: Int = 2, folders: [DocumentFolder] = [], documents: [ScannedDocument] = []) {
+        self.version = version
+        self.folders = folders
+        self.documents = documents
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version, folders, documents
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        folders = try container.decodeIfPresent([DocumentFolder].self, forKey: .folders) ?? []
+        documents = try container.decodeIfPresent([ScannedDocument].self, forKey: .documents) ?? []
+    }
+}
+
+enum DocumentSearchScope: String, CaseIterable, Identifiable {
+    case currentFolder
+    case allDocuments
+
+    var id: String { rawValue }
 }
 
 enum DocumentSortField: String, CaseIterable, Identifiable {
@@ -361,19 +412,96 @@ enum DocumentLibraryQuery {
         }
 
         return filtered.sorted { lhs, rhs in
-            let ascending: Bool
+            let comparison: ComparisonResult
             switch sortField {
             case .date:
-                ascending = lhs.createdAt < rhs.createdAt
-            case .name:
-                let comparison = lhs.title.localizedStandardCompare(rhs.title)
-                if comparison == .orderedSame {
-                    ascending = lhs.createdAt < rhs.createdAt
+                if lhs.createdAt != rhs.createdAt {
+                    comparison = lhs.createdAt < rhs.createdAt ? .orderedAscending : .orderedDescending
                 } else {
-                    ascending = comparison == .orderedAscending
+                    comparison = Self.compareUUID(lhs.id, rhs.id)
+                }
+            case .name:
+                let titleComparison = lhs.title.localizedStandardCompare(rhs.title)
+                if titleComparison != .orderedSame {
+                    comparison = titleComparison
+                } else if lhs.createdAt != rhs.createdAt {
+                    comparison = lhs.createdAt < rhs.createdAt ? .orderedAscending : .orderedDescending
+                } else {
+                    comparison = Self.compareUUID(lhs.id, rhs.id)
                 }
             }
-            return sortOrder == .ascending ? ascending : !ascending
+            return sortOrder == .ascending
+                ? comparison == .orderedAscending
+                : comparison == .orderedDescending
         }
+    }
+
+    static func filterAndSortFolders(
+        _ folders: [DocumentFolder],
+        parentID: UUID? = nil,
+        searchText: String,
+        includeAllFoldersOnSearch: Bool = true,
+        sortField: DocumentSortField,
+        sortOrder: DocumentSortOrder
+    ) -> [DocumentFolder] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scoped: [DocumentFolder]
+        if query.isEmpty {
+            scoped = folders.filter { $0.parentID == parentID }
+        } else {
+            let candidates = includeAllFoldersOnSearch ? folders : folders.filter { $0.parentID == parentID }
+            scoped = candidates.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        }
+
+        return scoped.sorted { lhs, rhs in
+            let comparison: ComparisonResult
+            switch sortField {
+            case .date:
+                if lhs.updatedAt != rhs.updatedAt {
+                    comparison = lhs.updatedAt < rhs.updatedAt ? .orderedAscending : .orderedDescending
+                } else if lhs.createdAt != rhs.createdAt {
+                    comparison = lhs.createdAt < rhs.createdAt ? .orderedAscending : .orderedDescending
+                } else {
+                    comparison = Self.compareUUID(lhs.id, rhs.id)
+                }
+            case .name:
+                let nameComparison = lhs.name.localizedStandardCompare(rhs.name)
+                if nameComparison != .orderedSame {
+                    comparison = nameComparison
+                } else if lhs.createdAt != rhs.createdAt {
+                    comparison = lhs.createdAt < rhs.createdAt ? .orderedAscending : .orderedDescending
+                } else {
+                    comparison = Self.compareUUID(lhs.id, rhs.id)
+                }
+            }
+            return sortOrder == .ascending
+                ? comparison == .orderedAscending
+                : comparison == .orderedDescending
+        }
+    }
+
+    private static func compareUUID(_ lhs: UUID, _ rhs: UUID) -> ComparisonResult {
+        if lhs == rhs { return .orderedSame }
+        return lhs.uuidString < rhs.uuidString ? .orderedAscending : .orderedDescending
+    }
+
+    static func filterAndSortDocuments(
+        _ documents: [ScannedDocument],
+        inFolder folderID: UUID?,
+        searchText: String,
+        searchScope: DocumentSearchScope = .allDocuments,
+        sortField: DocumentSortField,
+        sortOrder: DocumentSortOrder
+    ) -> [ScannedDocument] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scoped: [ScannedDocument]
+        if query.isEmpty {
+            scoped = documents.filter { $0.folderID == folderID }
+        } else if folderID == nil || searchScope == .allDocuments {
+            scoped = documents
+        } else {
+            scoped = documents.filter { $0.folderID == folderID }
+        }
+        return filterAndSort(scoped, searchText: searchText, sortField: sortField, sortOrder: sortOrder)
     }
 }

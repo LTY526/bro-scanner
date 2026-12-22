@@ -22,15 +22,34 @@ enum LibraryViewMode: String, CaseIterable, Identifiable {
     }
 }
 
+private struct MoveDocumentsRequest: Identifiable {
+    let id = UUID()
+    let documentIDs: Set<UUID>
+    let currentFolderID: UUID?
+    let showsCurrentCheckmark: Bool
+
+    var sheetTitle: String {
+        documentIDs.count == 1 ? "Move to Folder" : "Move \(documentIDs.count) Documents"
+    }
+}
+
 struct HomeView: View {
+    let folderID: UUID?
+
     @Environment(DocumentLibraryStore.self) private var library
+    @Environment(\.dismiss) private var dismiss
 
     @State private var viewMode: LibraryViewMode = .list
     @State private var sortField: DocumentSortField = .date
     @State private var sortOrder: DocumentSortOrder = .descending
     @State private var showingSearchBar = false
     @State private var searchText = ""
+    @State private var searchScope: DocumentSearchScope = .currentFolder
     @FocusState private var isSearchFocused: Bool
+
+    @State private var isSelecting = false
+    @State private var selectedDocumentIDs: Set<UUID> = []
+    @State private var confirmingBatchDelete = false
 
     @State private var showingScanner = false
     @State private var showingCamera = false
@@ -39,81 +58,250 @@ struct HomeView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     @State private var selectedDocumentID: UUID?
+    @State private var selectedFolderID: UUID?
+    @State private var moveRequest: MoveDocumentsRequest?
+
+    @State private var showingCreateFolder = false
+    @State private var newFolderDraft = ""
+    @State private var renamingFolder: DocumentFolder?
+    @State private var renameFolderDraft = ""
+    @State private var deletingFolder: DocumentFolder?
+
     @State private var renamingDocument: ScannedDocument?
     @State private var renameDraft = ""
     @State private var deletingDocument: ScannedDocument?
     @State private var errorMessage: String?
     @State private var isImporting = false
 
-    private var displayedDocuments: [ScannedDocument] {
-        DocumentLibraryQuery.filterAndSort(
-            library.documents,
+    init(
+        folderID: UUID? = nil,
+        initialViewMode: LibraryViewMode = .list,
+        initialSortField: DocumentSortField = .date,
+        initialSortOrder: DocumentSortOrder = .descending
+    ) {
+        self.folderID = folderID
+        _viewMode = State(initialValue: initialViewMode)
+        _sortField = State(initialValue: initialSortField)
+        _sortOrder = State(initialValue: initialSortOrder)
+    }
+
+    private var currentFolder: DocumentFolder? {
+        folderID.flatMap { library.folder(id: $0) }
+    }
+
+    private var isInsideFolder: Bool {
+        folderID != nil
+    }
+
+    private var parentDestinationName: String {
+        guard let parentID = currentFolder?.parentID,
+              let parent = library.folder(id: parentID) else {
+            return "Documents"
+        }
+        return parent.name
+    }
+
+    private var isSearchActive: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var effectiveSearchScope: DocumentSearchScope {
+        isInsideFolder ? searchScope : .allDocuments
+    }
+
+    private var displayedFolders: [DocumentFolder] {
+        if isInsideFolder {
+            guard isSearchActive, effectiveSearchScope == .allDocuments else { return [] }
+            return DocumentLibraryQuery.filterAndSortFolders(
+                library.folders,
+                parentID: nil,
+                searchText: searchText,
+                includeAllFoldersOnSearch: true,
+                sortField: sortField,
+                sortOrder: sortOrder
+            )
+            .filter { $0.id != folderID }
+        }
+
+        return DocumentLibraryQuery.filterAndSortFolders(
+            library.folders,
+            parentID: nil,
             searchText: searchText,
+            includeAllFoldersOnSearch: true,
             sortField: sortField,
             sortOrder: sortOrder
         )
     }
 
-    private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
+    private var displayedDocuments: [ScannedDocument] {
+        DocumentLibraryQuery.filterAndSortDocuments(
+            library.documents,
+            inFolder: folderID,
+            searchText: searchText,
+            searchScope: effectiveSearchScope,
+            sortField: sortField,
+            sortOrder: sortOrder
+        )
+    }
+
+    private var isBrowseScopeEmpty: Bool {
+        if isInsideFolder {
+            return library.documents(inFolder: folderID).isEmpty
+        }
+        return library.documents.isEmpty && library.folders.isEmpty
+    }
+
+    private var hasAnyVisibleItems: Bool {
+        !displayedFolders.isEmpty || !displayedDocuments.isEmpty
+    }
+
+    private var rootFolderCount: Int {
+        library.folders.filter { $0.parentID == nil }.count
+    }
+
+    private var allVisibleDocumentsSelected: Bool {
+        !displayedDocuments.isEmpty
+            && displayedDocuments.allSatisfy { selectedDocumentIDs.contains($0.id) }
+    }
 
     var body: some View {
-        let summary = library.storageSummary
+        let summary = library.storageSummary(forFolder: folderID)
+        let folders = displayedFolders
         let docs = displayedDocuments
 
-        ScrollView {
-            VStack(spacing: 14) {
-                if showingSearchBar {
+        VStack(spacing: 0) {
+            if showingSearchBar {
+                VStack(spacing: 8) {
                     inlineSearchBar
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                ScanSummaryCard(summary: summary)
-
-                if !library.documents.isEmpty {
-                    Picker("View Mode", selection: $viewMode) {
-                        ForEach(LibraryViewMode.allCases) { mode in
-                            Label(mode.title, systemImage: mode.systemImage).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("home.viewMode")
-                }
-
-                if library.documents.isEmpty {
-                    emptyStateCard
-                } else if docs.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                        .padding(.vertical, 32)
-                } else {
-                    switch viewMode {
-                    case .list:
-                        documentListSection(docs)
-                    case .grid:
-                        documentGridSection(docs)
+                    if isInsideFolder {
+                        searchScopePicker
                     }
                 }
+                .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-            .padding(.top, 8)
-            .padding(.bottom, EditorialLayoutMetrics.tabBarScrollClearance)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .refreshable {
-            library.verifyFilesOnDisk()
+
+            if !isSearchActive && isBrowseScopeEmpty {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        ScanSummaryCard(
+                            summary: summary,
+                            folderCount: isInsideFolder ? 0 : rootFolderCount
+                        )
+                        emptyStateCard
+                    }
+                    .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                    .padding(.top, 8)
+                    .padding(.bottom, EditorialLayoutMetrics.tabBarScrollClearance)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable {
+                    library.verifyFilesOnDisk()
+                }
+            } else if isSearchActive && !hasAnyVisibleItems {
+                ScrollView {
+                    ContentUnavailableView.search(text: searchText)
+                        .padding(.vertical, 40)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            } else {
+                LibraryCollectionView(
+                    folders: folders,
+                    documents: docs,
+                    library: library,
+                    summary: summary,
+                    totalFolderCount: rootFolderCount,
+                    isInsideFolder: isInsideFolder,
+                    parentDestinationName: parentDestinationName,
+                    isSearching: isSearchActive,
+                    showsViewModePicker: hasAnyVisibleItems,
+                    viewMode: viewMode,
+                    isSelecting: isSelecting,
+                    selectedDocumentIDs: selectedDocumentIDs,
+                    filesystemRevision: library.filesystemRevision,
+                    onChangeViewMode: { mode in
+                        viewMode = mode
+                    },
+                    onRefresh: {
+                        library.verifyFilesOnDisk()
+                    },
+                    onOpenFolder: { id in
+                        selectedFolderID = id
+                    },
+                    onRenameFolder: { folder in
+                        renameFolderDraft = folder.name
+                        renamingFolder = folder
+                    },
+                    onDeleteFolder: { folder in
+                        deletingFolder = folder
+                    },
+                    onOpenDocument: { id in
+                        selectedDocumentID = id
+                    },
+                    onToggleSelectDocument: { id in
+                        toggleSelection(for: id)
+                    },
+                    onBeginSelectingDocument: { id in
+                        AppHaptics.selection()
+                        withAnimation(.snappy(duration: 0.2)) {
+                            isSelecting = true
+                            selectedDocumentIDs = [id]
+                        }
+                    },
+                    onMoveDocument: { doc in
+                        moveRequest = MoveDocumentsRequest(
+                            documentIDs: [doc.id],
+                            currentFolderID: doc.folderID,
+                            showsCurrentCheckmark: true
+                        )
+                    },
+                    onRenameDocument: { doc in
+                        renameDraft = doc.title
+                        renamingDocument = doc
+                    },
+                    onDeleteDocument: { doc in
+                        deletingDocument = doc
+                    },
+                    onDropDocumentsToFolder: { docIDs, targetFolderID in
+                        handleMoveDocuments(docIDs, toFolder: targetFolderID)
+                    },
+                    onDropDocumentsToParent: { docIDs in
+                        handleMoveDocuments(docIDs, toFolder: currentFolder?.parentID)
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Color.scanPaper)
         .tint(Color.scanAccent)
+        .navigationTitle(navigationBarTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isSelecting)
         .navigationDestination(item: $selectedDocumentID) { docID in
             DocumentDetailView(documentID: docID)
         }
+        .navigationDestination(item: $selectedFolderID) { targetFolderID in
+            HomeView(
+                folderID: targetFolderID,
+                initialViewMode: viewMode,
+                initialSortField: sortField,
+                initialSortOrder: sortOrder
+            )
+        }
         .overlay(alignment: .bottomTrailing) {
-            captureFloatingMenu
-                .padding(.trailing, 20)
-                .padding(.bottom, 16)
+            if !isSelecting {
+                captureFloatingMenu
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 16)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isSelecting {
+                selectionActionBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .overlay {
             if isImporting {
@@ -131,29 +319,70 @@ struct HomeView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.viewfinder.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.scanAccent, Color.scanAccent.opacity(0.45))
-                        .accessibilityHidden(true)
-                    Text("bro-scanner")
-                        .font(.title2.bold())
-                        .tracking(-0.8)
+            if isSelecting {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") {
+                        exitSelectionMode()
+                    }
+                    .accessibilityIdentifier("home.selectCancel")
                 }
-                .fixedSize()
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .accessibilityAddTraits(.isHeader)
-            }
-            .sharedBackgroundVisibility(.hidden)
 
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                sortMenuButton
-                searchToggleButton
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(allVisibleDocumentsSelected ? "Deselect All" : "Select All") {
+                        AppHaptics.selection()
+                        if allVisibleDocumentsSelected {
+                            selectedDocumentIDs.removeAll()
+                        } else {
+                            selectedDocumentIDs = Set(displayedDocuments.map(\.id))
+                        }
+                    }
+                    .disabled(displayedDocuments.isEmpty)
+                    .accessibilityIdentifier("home.selectAll")
+                }
+            } else {
+                if !isInsideFolder {
+                    ToolbarItem(placement: .topBarLeading) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.viewfinder.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(Color.scanAccent, Color.scanAccent.opacity(0.45))
+                                .accessibilityHidden(true)
+                            Text("bro-scanner")
+                                .font(.title2.bold())
+                                .tracking(-0.8)
+                        }
+                        .fixedSize()
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .accessibilityAddTraits(.isHeader)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !displayedDocuments.isEmpty {
+                        selectModeButton
+                    }
+                    sortMenuButton
+                    searchToggleButton
+                }
             }
         }
         .onAppear {
             library.verifyFilesOnDisk()
+        }
+        .onChange(of: library.folders) { _, _ in
+            if let folderID, library.folder(id: folderID) == nil {
+                dismiss()
+            }
+        }
+        .onChange(of: library.documents) { _, _ in
+            pruneSelectionToVisibleDocuments()
+        }
+        .onChange(of: searchText) { _, _ in
+            pruneSelectionToVisibleDocuments()
+        }
+        .onChange(of: searchScope) { _, _ in
+            pruneSelectionToVisibleDocuments()
         }
         .fullScreenCover(isPresented: $showingScanner) {
             DocumentCameraScanner(
@@ -200,6 +429,15 @@ struct HomeView: View {
             )
             .ignoresSafeArea()
         }
+        .sheet(item: $moveRequest) { request in
+            FolderPickerSheet(
+                title: request.sheetTitle,
+                currentFolderID: request.currentFolderID,
+                showsCurrentCheckmark: request.showsCurrentCheckmark
+            ) { targetFolderID in
+                handleMoveDocuments(request.documentIDs, toFolder: targetFolderID)
+            }
+        }
         .photosPicker(
             isPresented: $showingPhotoPicker,
             selection: $selectedPhotoItems,
@@ -211,6 +449,77 @@ struct HomeView: View {
             let picked = items
             selectedPhotoItems = []
             importPhotoPickerItems(picked)
+        }
+        .alert("New Folder", isPresented: $showingCreateFolder) {
+            TextField("Folder name", text: $newFolderDraft)
+            Button("Create") {
+                let draft = newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                newFolderDraft = ""
+                guard !draft.isEmpty else { return }
+                do {
+                    try library.createFolder(name: draft)
+                    AppHaptics.success()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            .disabled(newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {
+                newFolderDraft = ""
+            }
+        } message: {
+            Text("Group related scans together in your Documents library.")
+        }
+        .alert("Rename Folder", isPresented: Binding(
+            get: { renamingFolder != nil },
+            set: { if !$0 { renamingFolder = nil } }
+        )) {
+            TextField("Folder name", text: $renameFolderDraft)
+            Button("Save") {
+                if let folder = renamingFolder {
+                    do {
+                        try library.renameFolder(id: folder.id, name: renameFolderDraft)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+                renamingFolder = nil
+            }
+            Button("Cancel", role: .cancel) { renamingFolder = nil }
+        }
+        .confirmationDialog(
+            folderDeleteDialogTitle,
+            isPresented: Binding(
+                get: { deletingFolder != nil },
+                set: { if !$0 { deletingFolder = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: deletingFolder
+        ) { folder in
+            let docCount = library.documentCount(inFolder: folder.id)
+            if docCount > 0 {
+                Button("Ungroup Documents") {
+                    deleteFolder(folder, deleteDocuments: false)
+                }
+                Button(
+                    docCount == 1 ? "Delete Folder & 1 Document" : "Delete Folder & \(docCount) Documents",
+                    role: .destructive
+                ) {
+                    deleteFolder(folder, deleteDocuments: true)
+                }
+            } else {
+                Button("Delete Folder", role: .destructive) {
+                    deleteFolder(folder, deleteDocuments: false)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            let docCount = library.documentCount(inFolder: folder.id)
+            if docCount > 0 {
+                Text("“\(folder.name)” contains \(docCount == 1 ? "1 document" : "\(docCount) documents"). Choose whether to keep them ungrouped or delete them from \(DocumentFileStore.filesDisplayPath).")
+            } else {
+                Text("Delete the empty folder “\(folder.name)”?")
+            }
         }
         .alert("Rename Document", isPresented: Binding(
             get: { renamingDocument != nil },
@@ -251,6 +560,24 @@ struct HomeView: View {
         } message: { doc in
             Text("This deletes “\(doc.title)” and all its converted files from \(DocumentFileStore.filesDisplayPath).")
         }
+        .alert(
+            selectedDocumentIDs.count == 1 ? "Delete 1 document?" : "Delete \(selectedDocumentIDs.count) documents?",
+            isPresented: $confirmingBatchDelete
+        ) {
+            Button("Delete", role: .destructive) {
+                let ids = selectedDocumentIDs
+                do {
+                    try library.deleteDocuments(ids)
+                    AppHaptics.success()
+                    exitSelectionMode()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the selected documents and all their converted files from \(DocumentFileStore.filesDisplayPath).")
+        }
         .alert("Couldn’t complete action", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -260,13 +587,43 @@ struct HomeView: View {
             Text(errorMessage ?? "")
         }
         .alert("Library Recovered", isPresented: Binding(
-            get: { library.loadRecoveryMessage != nil },
+            get: { !isInsideFolder && library.loadRecoveryMessage != nil },
             set: { if !$0 { library.loadRecoveryMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(library.loadRecoveryMessage ?? "")
         }
+    }
+
+    private var navigationBarTitle: String {
+        if isSelecting {
+            return selectedDocumentIDs.isEmpty ? "Select Documents" : "\(selectedDocumentIDs.count) Selected"
+        }
+        if let currentFolder {
+            return currentFolder.name
+        }
+        return ""
+    }
+
+    private var folderDeleteDialogTitle: String {
+        guard let deletingFolder else { return "Delete Folder?" }
+        return "Delete “\(deletingFolder.name)”?"
+    }
+
+    private var selectModeButton: some View {
+        Button {
+            AppHaptics.selection()
+            withAnimation(.snappy(duration: 0.2)) {
+                isSelecting = true
+                selectedDocumentIDs.removeAll()
+            }
+        } label: {
+            Image(systemName: "checkmark.circle")
+                .font(.subheadline.weight(.semibold))
+        }
+        .accessibilityLabel("Select documents")
+        .accessibilityIdentifier("home.selectToggle")
     }
 
     private var sortMenuButton: some View {
@@ -337,12 +694,15 @@ struct HomeView: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
 
-            TextField("Search documents or formats", text: $searchText)
-                .font(.subheadline)
-                .focused($isSearchFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("home.searchField")
+            TextField(
+                isInsideFolder ? "Search folder or all documents" : "Search folders, documents, or formats",
+                text: $searchText
+            )
+            .font(.subheadline)
+            .focused($isSearchFocused)
+            .submitLabel(.search)
+            .autocorrectionDisabled()
+            .accessibilityIdentifier("home.searchField")
 
             if !searchText.isEmpty {
                 Button {
@@ -365,54 +725,78 @@ struct HomeView: View {
         )
     }
 
-    private func documentListSection(_ docs: [ScannedDocument]) -> some View {
-        VStack(spacing: 10) {
-            ForEach(docs) { doc in
-                Button {
-                    selectedDocumentID = doc.id
-                } label: {
-                    DocumentListRow(document: doc)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    documentContextMenu(for: doc)
-                }
-            }
+    private var searchScopePicker: some View {
+        Picker("Search Scope", selection: $searchScope) {
+            Text(currentFolder?.name ?? "This Folder").tag(DocumentSearchScope.currentFolder)
+            Text("All Documents").tag(DocumentSearchScope.allDocuments)
         }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("home.searchScope")
     }
 
-    private func documentGridSection(_ docs: [ScannedDocument]) -> some View {
-        LazyVGrid(columns: gridColumns, spacing: 12) {
-            ForEach(docs) { doc in
-                Button {
-                    selectedDocumentID = doc.id
-                } label: {
-                    DocumentGridCard(document: doc)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    documentContextMenu(for: doc)
-                }
-            }
-        }
-    }
+    private var selectionActionBar: some View {
+        let count = selectedDocumentIDs.count
+        let hasSelection = count > 0
 
-    @ViewBuilder
-    private func documentContextMenu(for doc: ScannedDocument) -> some View {
-        Button("Open Details", systemImage: "doc.text.magnifyingglass") {
-            selectedDocumentID = doc.id
+        return HStack(spacing: 12) {
+            Button {
+                let selectedDocs = displayedDocuments.filter { selectedDocumentIDs.contains($0.id) }
+                let distinctFolderIDs = Set(selectedDocs.map(\.folderID))
+                let commonFolderID = distinctFolderIDs.count == 1 ? (distinctFolderIDs.first ?? nil) : nil
+                moveRequest = MoveDocumentsRequest(
+                    documentIDs: selectedDocumentIDs,
+                    currentFolderID: commonFolderID,
+                    showsCurrentCheckmark: distinctFolderIDs.count == 1
+                )
+            } label: {
+                Label("Move", systemImage: "folder")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(hasSelection ? Color.scanOnAccent : Color.secondary)
+                    .background(
+                        hasSelection ? Color.scanAccent : Color.primary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasSelection)
+            .accessibilityIdentifier("home.selectionMove")
+
+            Button(role: .destructive) {
+                confirmingBatchDelete = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(hasSelection ? Color.red : Color.secondary)
+                    .background(
+                        hasSelection ? Color.red.opacity(0.14) : Color.primary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasSelection)
+            .accessibilityIdentifier("home.selectionDelete")
         }
-        Button("Rename", systemImage: "pencil") {
-            renameDraft = doc.title
-            renamingDocument = doc
-        }
-        Button("Delete", systemImage: "trash", role: .destructive) {
-            deletingDocument = doc
+        .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Divider()
         }
     }
 
     @ViewBuilder
     private var captureMenuItems: some View {
+        if !isInsideFolder {
+            Button("New Folder", systemImage: "folder.badge.plus") {
+                newFolderDraft = ""
+                showingCreateFolder = true
+            }
+            Divider()
+        }
         if DocumentCaptureCapability.isDocumentScannerSupported {
             Button("Scan Document", systemImage: "doc.viewfinder") {
                 showingScanner = true
@@ -441,20 +825,24 @@ struct HomeView: View {
 
     private var emptyStateCard: some View {
         VStack(spacing: 14) {
-            Image(systemName: "doc.viewfinder")
+            Image(systemName: isInsideFolder ? "folder" : "doc.viewfinder")
                 .font(.system(size: 36, weight: .medium))
                 .foregroundStyle(Color.scanAccent)
                 .frame(width: 78, height: 78)
                 .background(Color.scanAccent.opacity(0.10), in: Circle())
                 .accessibilityHidden(true)
 
-            Text("No documents yet")
+            Text(isInsideFolder ? "This folder is empty" : "No documents yet")
                 .font(.title3.bold())
 
-            Text("Scan paper documents or import photos and files, edit pages, and export as JPEG or PDF saved directly in Files.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 290)
+            Text(
+                isInsideFolder
+                    ? "Scan or import documents here, or drag documents from Documents into this folder."
+                    : "Scan paper documents or import photos and files, edit pages, and export as JPEG or PDF saved directly in Files."
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: 290)
 
             Menu {
                 captureMenuItems
@@ -494,13 +882,60 @@ struct HomeView: View {
         .accessibilityIdentifier("home.add")
     }
 
+    private func toggleSelection(for docID: UUID) {
+        AppHaptics.selection()
+        if selectedDocumentIDs.contains(docID) {
+            selectedDocumentIDs.remove(docID)
+        } else {
+            selectedDocumentIDs.insert(docID)
+        }
+    }
+
+    private func exitSelectionMode() {
+        withAnimation(.snappy(duration: 0.2)) {
+            isSelecting = false
+            selectedDocumentIDs.removeAll()
+        }
+    }
+
+    private func pruneSelectionToVisibleDocuments() {
+        guard isSelecting else { return }
+        let visibleIDs = Set(displayedDocuments.map(\.id))
+        selectedDocumentIDs.formIntersection(visibleIDs)
+    }
+
+    private func handleMoveDocuments(_ docIDs: Set<UUID>, toFolder targetFolderID: UUID?) {
+        do {
+            try library.moveDocuments(docIDs, toFolder: targetFolderID)
+            AppHaptics.success()
+            if isSelecting {
+                if selectedDocumentIDs.isSubset(of: docIDs) {
+                    exitSelectionMode()
+                } else {
+                    selectedDocumentIDs.subtract(docIDs)
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteFolder(_ folder: DocumentFolder, deleteDocuments: Bool) {
+        do {
+            try library.deleteFolder(id: folder.id, deleteDocuments: deleteDocuments)
+            AppHaptics.success()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func saveScannedImages(_ images: [UIImage], title: String? = nil) {
         guard !images.isEmpty else { return }
         isImporting = true
         Task {
             defer { isImporting = false }
             do {
-                let doc = try await library.addDocument(images: images, title: title)
+                let doc = try await library.addDocument(images: images, title: title, folderID: folderID)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {
@@ -515,7 +950,7 @@ struct HomeView: View {
         Task {
             defer { isImporting = false }
             do {
-                let doc = try await library.importPickedFiles(files)
+                let doc = try await library.importPickedFiles(files, folderID: folderID)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {
@@ -540,7 +975,7 @@ struct HomeView: View {
                 return
             }
             do {
-                let doc = try await library.addDocument(images: images)
+                let doc = try await library.addDocument(images: images, folderID: folderID)
                 AppHaptics.success()
                 selectedDocumentID = doc.id
             } catch {
@@ -557,214 +992,4 @@ struct HomeView: View {
         saveScannedImages(pages, title: sampleTitle)
     }
     #endif
-}
-
-private struct ScanSummaryCard: View {
-    let summary: DocumentStorageSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(summary.documentCount)")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .fontWidth(.expanded)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.scanHeroHighlight)
-                Text(summary.documentCount == 1 ? "document" : "documents")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-
-                Spacer(minLength: 8)
-
-                Text(ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-            }
-
-            if summary.missingConversionCount > 0 {
-                Label(
-                    "\(summary.missingConversionCount) missing in Files",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.55))
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .trailing) {
-                Color.scanHeroSurface
-                Image(systemName: "doc.viewfinder.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.white.opacity(0.06))
-                    .frame(width: 84)
-                    .rotationEffect(.degrees(-12))
-                    .offset(x: 20)
-                    .accessibilityHidden(true)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home.heroCard")
-    }
-}
-
-private struct DocumentListRow: View {
-    @Environment(DocumentLibraryStore.self) private var library
-    let document: ScannedDocument
-
-    var body: some View {
-        let missingCount = library.missingConversionCount(for: document)
-
-        HStack(spacing: 12) {
-            DocumentThumbnailView(
-                relativePath: document.coverPage?.renderedRelativePath,
-                fileStore: library.fileStore,
-                refreshToken: library.filesystemRevision ^ document.revision,
-                cornerRadius: 12
-            )
-            .frame(width: 60, height: 60)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(document.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 4)
-
-                    if missingCount > 0 {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
-                    }
-                }
-
-                if !document.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(document.notes)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                HStack(spacing: 6) {
-                    Text(document.pageCountLabel)
-                    Text("·")
-                    Text(document.createdAt.formatted(.dateTime.month(.abbreviated).day().year()))
-                    Text("·")
-                    Text(ByteCountFormatter.string(fromByteCount: document.totalBytes, countStyle: .file))
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-                if !document.conversions.isEmpty {
-                    FormatBadgeStrip(document: document)
-                        .padding(.top, 2)
-                }
-            }
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .registrySurface()
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-}
-
-private struct DocumentGridCard: View {
-    @Environment(DocumentLibraryStore.self) private var library
-    let document: ScannedDocument
-
-    var body: some View {
-        let missingCount = library.missingConversionCount(for: document)
-
-        VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .topTrailing) {
-                DocumentThumbnailView(
-                    relativePath: document.coverPage?.renderedRelativePath,
-                    fileStore: library.fileStore,
-                    refreshToken: library.filesystemRevision ^ document.revision,
-                    cornerRadius: 14
-                )
-                .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-
-                Text(document.pageCountLabel)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.black.opacity(0.66), in: Capsule())
-                    .padding(8)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(document.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if missingCount > 0 {
-                        Spacer(minLength: 2)
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.orange)
-                    }
-                }
-
-                Text(document.createdAt.formatted(.dateTime.month(.abbreviated).day()))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                FormatBadgeStrip(document: document)
-                    .padding(.top, 2)
-                    .frame(minHeight: 22, alignment: .leading)
-            }
-            .padding(.horizontal, 4)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .registrySurface()
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-}
-
-private struct FormatBadgeStrip: View {
-    @Environment(DocumentLibraryStore.self) private var library
-    let document: ScannedDocument
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(DocumentFormat.allCases) { format in
-                let artifacts = document.conversions(for: format)
-                if !artifacts.isEmpty {
-                    let isMissing = artifacts.contains { !library.fileStatus(for: $0).isAvailable }
-                    HStack(spacing: 3) {
-                        if isMissing {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 8, weight: .bold))
-                        }
-                        Text(format.displayName)
-                            .font(.caption2.weight(.bold))
-                    }
-                    .foregroundStyle(isMissing ? Color.orange : Color.scanAccent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(
-                        (isMissing ? Color.orange : Color.scanAccent).opacity(0.13),
-                        in: Capsule()
-                    )
-                }
-            }
-        }
-    }
 }

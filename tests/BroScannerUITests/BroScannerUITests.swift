@@ -154,6 +154,78 @@ final class BroScannerUITests: XCTestCase {
     }
 
     @MainActor
+    func testFoldersMultiSelectMoveAndCrossFolderSearch() {
+        let app = launchApp(seeded: true)
+
+        XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 5))
+
+        // Create a folder from the floating + menu
+        let floatingAdd = app.buttons["home.add"]
+        XCTAssertTrue(floatingAdd.waitForExistence(timeout: 3))
+        floatingAdd.tap()
+
+        let newFolderButton = app.buttons["New Folder"]
+        XCTAssertTrue(newFolderButton.waitForExistence(timeout: 3))
+        newFolderButton.tap()
+
+        let folderField = app.alerts["New Folder"].textFields["Folder name"]
+        XCTAssertTrue(folderField.waitForExistence(timeout: 3))
+        folderField.typeText("Receipts")
+        app.alerts["New Folder"].buttons["Create"].tap()
+
+        XCTAssertTrue(app.staticTexts["Receipts"].waitForExistence(timeout: 3))
+
+        // Move one document into Receipts from Document Detail
+        app.staticTexts["Studio Equipment Invoice"].tap()
+        let detailFolderButton = app.buttons["detail.folderButton"]
+        XCTAssertTrue(detailFolderButton.waitForExistence(timeout: 5))
+        detailFolderButton.tap()
+
+        let receiptsOption = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Receipts'")).firstMatch
+        XCTAssertTrue(receiptsOption.waitForExistence(timeout: 3))
+        receiptsOption.tap()
+        XCTAssertTrue(app.staticTexts["Receipts"].waitForExistence(timeout: 3))
+
+        // Navigate back to Documents root — Studio Equipment Invoice should now live inside Receipts
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Receipts"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Studio Equipment Invoice"].exists)
+
+        // Multi-select remaining ungrouped docs and batch move into Receipts
+        let selectToggle = app.buttons["home.selectToggle"]
+        XCTAssertTrue(selectToggle.waitForExistence(timeout: 3))
+        selectToggle.tap()
+
+        let selectAll = app.buttons["home.selectAll"]
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 3))
+        selectAll.tap()
+
+        let moveButton = app.buttons["home.selectionMove"]
+        XCTAssertTrue(moveButton.waitForExistence(timeout: 3))
+        moveButton.tap()
+
+        let moveTarget = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Receipts'")).firstMatch
+        XCTAssertTrue(moveTarget.waitForExistence(timeout: 3))
+        moveTarget.tap()
+
+        // Cross-folder search at root finds documents inside Receipts
+        let searchToggle = app.buttons["home.searchToggle"]
+        XCTAssertTrue(searchToggle.waitForExistence(timeout: 3))
+        searchToggle.tap()
+
+        let searchField = app.textFields["home.searchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 3))
+        searchField.typeText("Accreditation")
+        XCTAssertTrue(app.staticTexts["Accreditation Certificate"].waitForExistence(timeout: 3))
+        searchToggle.tap()
+
+        // Open Receipts folder and verify documents are inside
+        app.staticTexts["Receipts"].tap()
+        XCTAssertTrue(app.staticTexts["Studio Equipment Invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Accreditation Certificate"].exists)
+    }
+
+    @MainActor
     func testCaptureReadmeScreenshots() throws {
         guard ProcessInfo.processInfo.environment["BRO_SCANNER_CAPTURE_SCREENSHOTS"] == "1" else {
             throw XCTSkip("Set BRO_SCANNER_CAPTURE_SCREENSHOTS=1 to capture README screenshots.")

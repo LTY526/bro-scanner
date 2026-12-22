@@ -14,12 +14,16 @@
 		3A8F82DBD22EEFC1876E3E9E /* ScannedDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C740C6BF6810E32E4EEE9C /* ScannedDocument.swift */; };
 		5206F0EF9A02012C6172617C /* EditorialComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01697B25C859BB0692CCF88F /* EditorialComponents.swift */; };
 		5E61F74AF19550CC41F4C4C2 /* AppearanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2A1FB9E579BB5611ED53BF /* AppearanceStore.swift */; };
+		6298CFBBFE4CE75DD99E16A7 /* LibraryCollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A65926EE0329703097FC53 /* LibraryCollectionView.swift */; };
 		65DD6875CD7E079CBD8C9DB6 /* DocumentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B474AD261AB9B4DC1816BA /* DocumentDetailView.swift */; };
+		6DB7434FCF130BF3C45DA9B7 /* LibraryItemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F642C9338A0FDFE0210B09B3 /* LibraryItemViews.swift */; };
 		711199CC37F1E8B1A07A15B4 /* DocumentFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116DF2B36492EDD322767988 /* DocumentFileStore.swift */; };
 		87BA5D1C55EE2BA2D3F4B74F /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18614192B3E2CB8C62DB12A /* Haptics.swift */; };
+		896F0E11C4BA869386D2C247 /* DocumentFolderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B87F49E10E7687A225C0F426 /* DocumentFolderTests.swift */; };
 		8C58BBE7B2E7AEBE780CAFB0 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9140183229044C0DAC756CB8 /* Theme.swift */; };
 		9436C248BBC529E497C2004F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27B2DB30E72291DC75C73E40 /* SettingsView.swift */; };
 		95F39B916C2585A8E3993D88 /* DocumentLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */; };
+		A8A4AED3CC94072055ED0DAC /* FolderPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6CDCF457A8695ADDDE41375 /* FolderPickerSheet.swift */; };
 		B6094BED6313B15CE48535F4 /* BroScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC928D0988064671EA7972A2 /* BroScannerApp.swift */; };
 		BC0BDD70B6CEA57D2E94F572 /* DocumentLibraryQueryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C3089C6AD725A529C0D5A0 /* DocumentLibraryQueryTests.swift */; };
 		C35CF440B638FEA09EDBCA6D /* DocumentEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */; };
@@ -53,6 +57,7 @@
 /* Begin PBXFileReference section */
 		01697B25C859BB0692CCF88F /* EditorialComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorialComponents.swift; sourceTree = "<group>"; };
 		051AD41099008DB8B06FE045 /* RegistryTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistryTheme.swift; sourceTree = "<group>"; };
+		06A65926EE0329703097FC53 /* LibraryCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCollectionView.swift; sourceTree = "<group>"; };
 		116DF2B36492EDD322767988 /* DocumentFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFileStore.swift; sourceTree = "<group>"; };
 		27B2DB30E72291DC75C73E40 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		331082B39E294B88299CF389 /* DocumentCaptureHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentCaptureHelpers.swift; sourceTree = "<group>"; };
@@ -71,13 +76,16 @@
 		9CF01CA8B9D635A8EDB20391 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		AB3AFB5F96E47C378C6DEEC7 /* DocumentLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentLibraryStore.swift; sourceTree = "<group>"; };
 		B18614192B3E2CB8C62DB12A /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		B87F49E10E7687A225C0F426 /* DocumentFolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFolderTests.swift; sourceTree = "<group>"; };
 		B8C740C6BF6810E32E4EEE9C /* ScannedDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannedDocument.swift; sourceTree = "<group>"; };
 		BD2A1FB9E579BB5611ED53BF /* AppearanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceStore.swift; sourceTree = "<group>"; };
 		C0E804814BC7FDC00B33B3E5 /* DocumentEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentEditorView.swift; sourceTree = "<group>"; };
+		D6CDCF457A8695ADDDE41375 /* FolderPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPickerSheet.swift; sourceTree = "<group>"; };
 		D729A7C5FE462DE2820331AD /* bro-scanner.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "bro-scanner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DC928D0988064671EA7972A2 /* BroScannerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroScannerApp.swift; sourceTree = "<group>"; };
 		DD4A4E84C05F402C5D9A6EAA /* DocumentMigrationAndImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentMigrationAndImportTests.swift; sourceTree = "<group>"; };
 		EE7738C8816437F15CA66270 /* DocumentFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFileStoreTests.swift; sourceTree = "<group>"; };
+		F642C9338A0FDFE0210B09B3 /* LibraryItemViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryItemViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -158,6 +166,7 @@
 			children = (
 				4D91C91CFD71A63C38F744B8 /* DocumentEditingTests.swift */,
 				EE7738C8816437F15CA66270 /* DocumentFileStoreTests.swift */,
+				B87F49E10E7687A225C0F426 /* DocumentFolderTests.swift */,
 				37C3089C6AD725A529C0D5A0 /* DocumentLibraryQueryTests.swift */,
 				DD4A4E84C05F402C5D9A6EAA /* DocumentMigrationAndImportTests.swift */,
 			);
@@ -245,7 +254,10 @@
 		F4E6520A0888E560718BAC4A /* Home */ = {
 			isa = PBXGroup;
 			children = (
+				D6CDCF457A8695ADDDE41375 /* FolderPickerSheet.swift */,
 				9CF01CA8B9D635A8EDB20391 /* HomeView.swift */,
+				06A65926EE0329703097FC53 /* LibraryCollectionView.swift */,
+				F642C9338A0FDFE0210B09B3 /* LibraryItemViews.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -367,6 +379,7 @@
 			files = (
 				100501BDC040823E886AD0F0 /* DocumentEditingTests.swift in Sources */,
 				F14C407C6B1C5F8E1FCF75D2 /* DocumentFileStoreTests.swift in Sources */,
+				896F0E11C4BA869386D2C247 /* DocumentFolderTests.swift in Sources */,
 				BC0BDD70B6CEA57D2E94F572 /* DocumentLibraryQueryTests.swift in Sources */,
 				0FDD93239A6885F7EBC27DAE /* DocumentMigrationAndImportTests.swift in Sources */,
 			);
@@ -395,8 +408,11 @@
 				95F39B916C2585A8E3993D88 /* DocumentLibraryStore.swift in Sources */,
 				E810B91457EDCA29FFB61460 /* DocumentThumbnailView.swift in Sources */,
 				5206F0EF9A02012C6172617C /* EditorialComponents.swift in Sources */,
+				A8A4AED3CC94072055ED0DAC /* FolderPickerSheet.swift in Sources */,
 				87BA5D1C55EE2BA2D3F4B74F /* Haptics.swift in Sources */,
 				0FB94B6C7EA57AA818ED3581 /* HomeView.swift in Sources */,
+				6298CFBBFE4CE75DD99E16A7 /* LibraryCollectionView.swift in Sources */,
+				6DB7434FCF130BF3C45DA9B7 /* LibraryItemViews.swift in Sources */,
 				F093B94E13383AD5AA88E948 /* RegistryButtonStyle.swift in Sources */,
 				004E1206C2B26C0190F5A232 /* RegistryTheme.swift in Sources */,
 				3A8F82DBD22EEFC1876E3E9E /* ScannedDocument.swift in Sources */,
@@ -424,6 +440,7 @@
 		11AF7883C51472BECFFA9408 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APP_DISPLAY_NAME = "bro-scanner";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -510,7 +527,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -530,7 +547,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -577,6 +594,7 @@
 		BC30E07D066BF25E723A0D6E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APP_DISPLAY_NAME = "bro-scanner Debug";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -586,7 +604,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios";
+				PRODUCT_BUNDLE_IDENTIFIER = "local.bro-scanner.ios.debug";
 				PRODUCT_MODULE_NAME = BroScanner;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -631,7 +649,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -645,7 +663,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: YES
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "0.1.1"
+    CURRENT_PROJECT_VERSION: 2
     CODE_SIGN_STYLE: Automatic
 targets:
   bro-scanner:
@@ -24,7 +24,7 @@ targets:
     info:
       path: src/App/Info.plist
       properties:
-        CFBundleDisplayName: bro-scanner
+        CFBundleDisplayName: "$(APP_DISPLAY_NAME)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.utilities
@@ -37,6 +37,7 @@ targets:
           - UIInterfaceOrientationPortrait
     settings:
       base:
+        APP_DISPLAY_NAME: bro-scanner
         PRODUCT_BUNDLE_IDENTIFIER: local.bro-scanner.ios
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_MODULE_NAME: BroScanner
@@ -46,6 +47,10 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+      configs:
+        Debug:
+          APP_DISPLAY_NAME: "bro-scanner Debug"
+          PRODUCT_BUNDLE_IDENTIFIER: local.bro-scanner.ios.debug
   BroScannerTests:
     type: bundle.unit-test
     platform: iOS

@@ -31,7 +31,7 @@
 ## Key Features
 
 * **Native iPhone document scanning** – Built on Apple's VisionKit (`VNDocumentCameraViewController`) with auto edge detection, perspective correction, multi-page capture, camera photo, Photos library import (converts HEIC/images to JPEG), and Files import (images & multi-page PDFs)
-* **Clean Documents library** – Indigo editorial theme with System / Light / Dark modes, compact storage summary, List (center-cropped square thumbnails) and uniform 1:1 Grid views for both portrait and landscape documents, Sort (Date or Name, Asc/Desc), and collapsible top-right Search
+* **Clean Documents library with folders & drag-and-drop** – Indigo editorial theme with System / Light / Dark modes, compact storage summary, virtual folders with 2×2 cover-page previews, List and uniform 1:1 Grid views, multi-select batch move/delete, native iOS two-finger drag flocking into folders (and floating ungroup banner inside folders), Sort (Date or Name, Asc/Desc), and dedicated sectioned List/Grid Search across all folders
 * **Independent per-quality JPEG & PDF exports** – Generate and keep separate **High**, **Standard** (default), and **Compact** files for both **JPEG** and **PDF**, preview with QuickLook, and export one or multiple formats via the native iOS Share Sheet
 * **Hybrid non-destructive editing** – Original captured/imported pages stay untouched on disk; combine 90° rotation, interactive crop, document filters (`Original`, `Enhanced`, `Grayscale`, `B&W Doc`), page reorder/delete, native iOS **QuickLook Markup** (annotations, highlights, signatures) inside **Edit**, and one-tap **Reset**
 * **Files-visible storage with automatic sync** – All scans and exports live in `Files › On My iPhone › bro-scanner › Scans/` while metadata is tracked separately in `Application Support/bro-scanner/library.json`; externally deleted files are automatically flagged and restorable with one tap
@@ -103,6 +103,7 @@ To build an unsigned Release `.ipa` locally:
 | [ADR 0001 — Repo & Workflow Bootstrap](docs/decisions/0001-repo-and-workflow-bootstrap.md) | Repository layout, `scripts/check.sh`, and Debug-only sample data gating |
 | [ADR 0002 — Async Storage & Disk Sync](docs/decisions/0002-async-storage-and-watcher-architecture.md) | Off-main-thread encoding, thumbnail caching, constant-FD watching, and rename-on-disk |
 | [ADR 0003 — Hybrid Editing & Markup](docs/decisions/0003-hybrid-markup-and-edit-composition.md) | Non-destructive original retention, QuickLook Markup inside Edit, and transform composition |
+| [ADR 0004 — Virtual Folders & Drag Flocking](docs/decisions/0004-virtual-folders-and-collection-drag-drop.md) | Virtual folders in `library.json`, `UICollectionView` + `UIHostingConfiguration` drag flocking, and sectioned search |
 | [Feature Specs](docs/specs/) | Reviewed acceptance specs for every engineered milestone |
 
 ## How to Contribute

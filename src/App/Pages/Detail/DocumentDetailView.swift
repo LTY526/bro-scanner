@@ -23,6 +23,7 @@ struct DocumentDetailView: View {
     @State private var appendPhotoItems: [PhotosPickerItem] = []
     @State private var quickLookPayload: QuickLookPayload?
     @State private var sharePayload: SharePayload?
+    @State private var folderPickerDocument: ScannedDocument?
     @State private var confirmingDeleteDocument = false
     @State private var errorMessage: String?
 
@@ -167,6 +168,20 @@ struct DocumentDetailView: View {
         .sheet(item: $sharePayload) { payload in
             ActivityShareSheet(urls: payload.urls)
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $folderPickerDocument) { targetDoc in
+            FolderPickerSheet(
+                title: "Move to Folder",
+                currentFolderID: targetDoc.folderID,
+                showsCurrentCheckmark: true
+            ) { targetFolderID in
+                do {
+                    try library.moveDocuments([targetDoc.id], toFolder: targetFolderID)
+                    AppHaptics.success()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
         }
         .alert("Delete document?", isPresented: $confirmingDeleteDocument) {
             Button("Delete", role: .destructive) {
@@ -341,6 +356,37 @@ struct DocumentDetailView: View {
                 }
                 .padding(12)
                 .editorialInsetSubCard(highlighted: focusedField == .notes)
+
+                Button {
+                    focusedField = nil
+                    folderPickerDocument = doc
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: doc.folderID == nil ? "tray" : "folder.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.scanAccent)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Folder")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(library.folderName(for: doc) ?? "Ungrouped")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(12)
+                    .editorialInsetSubCard(highlighted: false)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("detail.folderButton")
 
                 HStack {
                     if titleDraft != doc.title || notesDraft != doc.notes {

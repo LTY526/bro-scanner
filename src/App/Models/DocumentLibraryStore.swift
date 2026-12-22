@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @Observable
 final class DocumentLibraryStore {
     let fileStore: DocumentFileStore
+    private(set) var folders: [DocumentFolder] = []
     private(set) var documents: [ScannedDocument] = []
     private(set) var storageSummary: DocumentStorageSummary = .empty
     private(set) var filesystemRevision: Int = 0
@@ -65,9 +66,93 @@ final class DocumentLibraryStore {
         documents.first { $0.id == id }
     }
 
+    func folder(id: UUID) -> DocumentFolder? {
+        folders.first { $0.id == id }
+    }
+
+    func folderName(for document: ScannedDocument) -> String? {
+        guard let folderID = document.folderID else { return nil }
+        return folder(id: folderID)?.name
+    }
+
+    func documents(inFolder folderID: UUID?) -> [ScannedDocument] {
+        documents.filter { $0.folderID == folderID }
+    }
+
+    func documentCount(inFolder folderID: UUID) -> Int {
+        documents.reduce(0) { $0 + ($1.folderID == folderID ? 1 : 0) }
+    }
+
+    func totalBytes(inFolder folderID: UUID) -> Int64 {
+        documents.reduce(Int64(0)) { $0 + ($1.folderID == folderID ? $1.totalBytes : 0) }
+    }
+
+    func coverDocuments(inFolder folderID: UUID, limit: Int = 4) -> [ScannedDocument] {
+        Array(documents.filter { $0.folderID == folderID }.prefix(limit))
+    }
+
+    func storageSummary(forFolder folderID: UUID?) -> DocumentStorageSummary {
+        guard let folderID else { return storageSummary }
+        _ = filesystemRevision
+        let scoped = documents(inFolder: folderID)
+        let pages = scoped.reduce(0) { $0 + $1.pages.count }
+        let conversions = scoped.reduce(0) { $0 + $1.conversions.count }
+        let missing = scoped.reduce(0) { $0 + fileStore.missingConversionCount(for: $1) }
+        let bytes = scoped.reduce(Int64(0)) { $0 + $1.totalBytes }
+        return DocumentStorageSummary(
+            documentCount: scoped.count,
+            pageCount: pages,
+            conversionCount: conversions,
+            missingConversionCount: missing,
+            totalBytes: bytes
+        )
+    }
+
     func reload() {
         let result = fileStore.loadSnapshotWithRecovery()
-        documents = result.snapshot.documents.sorted { $0.createdAt > $1.createdAt }
+
+        var seenFolderIDs: Set<UUID> = []
+        var uniqueFolders: [DocumentFolder] = []
+        for folder in result.snapshot.folders where seenFolderIDs.insert(folder.id).inserted {
+            uniqueFolders.append(folder)
+        }
+
+        let validFolderIDs = Set(uniqueFolders.map(\.id))
+        var parentByID = Dictionary(uniqueKeysWithValues: uniqueFolders.map { ($0.id, $0.parentID) })
+        folders = uniqueFolders
+            .map { folder in
+                var sanitized = folder
+                if let pid = sanitized.parentID {
+                    var cursor: UUID? = pid
+                    var visited: Set<UUID> = [sanitized.id]
+                    var isValidChain = true
+                    while let current = cursor {
+                        if !validFolderIDs.contains(current) || !visited.insert(current).inserted {
+                            isValidChain = false
+                            break
+                        }
+                        cursor = parentByID[current] ?? nil
+                    }
+                    if !isValidChain {
+                        sanitized.parentID = nil
+                        parentByID[sanitized.id] = nil
+                    }
+                }
+                return sanitized
+            }
+            .sorted { $0.updatedAt > $1.updatedAt }
+
+        var seenDocIDs: Set<UUID> = []
+        documents = result.snapshot.documents
+            .filter { seenDocIDs.insert($0.id).inserted }
+            .map { doc in
+                var sanitized = doc
+                if let fid = sanitized.folderID, !validFolderIDs.contains(fid) {
+                    sanitized.folderID = nil
+                }
+                return sanitized
+            }
+            .sorted { $0.createdAt > $1.createdAt }
         if let warning = result.recoveryWarning {
             loadRecoveryMessage = warning
         }
@@ -77,14 +162,171 @@ final class DocumentLibraryStore {
     }
 
     @discardableResult
+    func createFolder(name: String, parentID: UUID? = nil) throws -> DocumentFolder {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmed.isEmpty ? "Untitled Folder" : trimmed
+        let validParentID = parentID.flatMap { pid in
+            folders.contains(where: { $0.id == pid }) ? pid : nil
+        }
+        let now = Date()
+        let folder = DocumentFolder(
+            id: UUID(),
+            name: resolvedName,
+            parentID: validParentID,
+            createdAt: now,
+            updatedAt: now
+        )
+        let previousFolders = folders
+        folders.insert(folder, at: 0)
+        do {
+            try persist()
+            return folder
+        } catch {
+            folders = previousFolders
+            throw error
+        }
+    }
+
+    func renameFolder(id: UUID, name: String) throws {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != folders[index].name else { return }
+        let previousFolders = folders
+        folders[index].name = trimmed
+        folders[index].updatedAt = .now
+        do {
+            try persist()
+        } catch {
+            folders = previousFolders
+            throw error
+        }
+    }
+
+    func deleteFolder(id: UUID, deleteDocuments: Bool) throws {
+        guard let folderIndex = folders.firstIndex(where: { $0.id == id }) else { return }
+        let previousFolders = folders
+        let previousDocuments = documents
+        let previousWatchedID = activeWatchedDocumentID
+
+        folders.remove(at: folderIndex)
+
+        var removedDocs: [ScannedDocument] = []
+        if deleteDocuments {
+            removedDocs = documents.filter { $0.folderID == id }
+            let removedIDs = Set(removedDocs.map(\.id))
+            documents.removeAll { removedIDs.contains($0.id) }
+            if let active = activeWatchedDocumentID, removedIDs.contains(active) {
+                activeWatchedDocumentID = nil
+            }
+        } else {
+            let now = Date()
+            for index in documents.indices where documents[index].folderID == id {
+                documents[index].folderID = nil
+                documents[index].updatedAt = now
+            }
+        }
+
+        // Defensively lift any future nested child folders to root if parent is deleted.
+        for index in folders.indices where folders[index].parentID == id {
+            folders[index].parentID = nil
+        }
+
+        do {
+            try persist()
+        } catch {
+            folders = previousFolders
+            documents = previousDocuments
+            activeWatchedDocumentID = previousWatchedID
+            throw error
+        }
+
+        if !removedDocs.isEmpty {
+            let store = fileStore
+            let docsToDelete = removedDocs
+            Task.detached(priority: .utility) {
+                for doc in docsToDelete {
+                    store.deleteDocumentFiles(doc)
+                }
+            }
+        }
+    }
+
+    func moveDocuments(_ documentIDs: Set<UUID>, toFolder folderID: UUID?) throws {
+        guard !documentIDs.isEmpty else { return }
+        if let folderID, !folders.contains(where: { $0.id == folderID }) {
+            return
+        }
+
+        let previousFolders = folders
+        let previousDocuments = documents
+        let now = Date()
+        var touchedFolderIDs: Set<UUID> = []
+        var changed = false
+
+        for index in documents.indices where documentIDs.contains(documents[index].id) {
+            let previousFolderID = documents[index].folderID
+            guard previousFolderID != folderID else { continue }
+            if let previousFolderID { touchedFolderIDs.insert(previousFolderID) }
+            if let folderID { touchedFolderIDs.insert(folderID) }
+            documents[index].folderID = folderID
+            documents[index].updatedAt = now
+            changed = true
+        }
+
+        guard changed else { return }
+
+        for index in folders.indices where touchedFolderIDs.contains(folders[index].id) {
+            folders[index].updatedAt = now
+        }
+
+        do {
+            try persist()
+        } catch {
+            folders = previousFolders
+            documents = previousDocuments
+            throw error
+        }
+    }
+
+    func deleteDocuments(_ documentIDs: Set<UUID>) throws {
+        guard !documentIDs.isEmpty else { return }
+        let removedDocs = documents.filter { documentIDs.contains($0.id) }
+        guard !removedDocs.isEmpty else { return }
+
+        let previousDocuments = documents
+        let previousWatchedID = activeWatchedDocumentID
+
+        documents.removeAll { documentIDs.contains($0.id) }
+        if let active = activeWatchedDocumentID, documentIDs.contains(active) {
+            activeWatchedDocumentID = nil
+        }
+
+        do {
+            try persist()
+        } catch {
+            documents = previousDocuments
+            activeWatchedDocumentID = previousWatchedID
+            throw error
+        }
+
+        let store = fileStore
+        Task.detached(priority: .utility) {
+            for doc in removedDocs {
+                store.deleteDocumentFiles(doc)
+            }
+        }
+    }
+
+    @discardableResult
     func addDocument(
         images: [UIImage],
         title: String? = nil,
         notes: String = "",
-        initialFormat: DocumentFormat = .jpeg
+        initialFormat: DocumentFormat = .jpeg,
+        folderID: UUID? = nil
     ) async throws -> ScannedDocument {
         let store = fileStore
-        let created = try await Task.detached(priority: .userInitiated) {
+        var created = try await Task.detached(priority: .userInitiated) {
             try store.createDocument(
                 images: images,
                 title: title,
@@ -92,13 +334,17 @@ final class DocumentLibraryStore {
                 initialFormat: initialFormat
             )
         }.value
+        if let folderID, let folderIndex = folders.firstIndex(where: { $0.id == folderID }) {
+            created.folderID = folderID
+            folders[folderIndex].updatedAt = .now
+        }
         documents.insert(created, at: 0)
         try persist()
         return created
     }
 
     @discardableResult
-    func importPickedFiles(_ files: [PickedDocumentFile]) async throws -> ScannedDocument {
+    func importPickedFiles(_ files: [PickedDocumentFile], folderID: UUID? = nil) async throws -> ScannedDocument {
         let extracted: (images: [UIImage], title: String?) = try await Task.detached(priority: .userInitiated) {
             var images: [UIImage] = []
             var firstBaseName: String?
@@ -126,7 +372,7 @@ final class DocumentLibraryStore {
             return (images, firstBaseName)
         }.value
 
-        return try await addDocument(images: extracted.images, title: extracted.title)
+        return try await addDocument(images: extracted.images, title: extracted.title, folderID: folderID)
     }
 
     func updateMetadata(documentID: UUID, title: String, notes: String) async throws {
@@ -145,6 +391,7 @@ final class DocumentLibraryStore {
         }
 
         guard let liveIndex = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[liveIndex].folderID
         updated.title = resolvedTitle
         updated.notes = notes
         updated.updatedAt = .now
@@ -155,10 +402,11 @@ final class DocumentLibraryStore {
     func appendPages(_ images: [UIImage], to documentID: UUID) async throws {
         guard let current = document(id: documentID) else { return }
         let store = fileStore
-        let updated = try await Task.detached(priority: .userInitiated) {
+        var updated = try await Task.detached(priority: .userInitiated) {
             try store.appendPages(images, to: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[index].folderID
         documents[index] = updated
         try persist()
     }
@@ -170,10 +418,11 @@ final class DocumentLibraryStore {
     ) async throws {
         guard let current = document(id: documentID) else { return }
         let store = fileStore
-        let updated = try await Task.detached(priority: .userInitiated) {
+        var updated = try await Task.detached(priority: .userInitiated) {
             try store.applyPageEdits(pages, pendingMarkupImages: pendingMarkupImages, to: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[index].folderID
         documents[index] = updated
         filesystemRevision &+= 1
         try persist()
@@ -182,10 +431,11 @@ final class DocumentLibraryStore {
     func saveNativeMarkupEdit(_ editedImage: UIImage, forPageID pageID: UUID, in documentID: UUID) async throws {
         guard let current = document(id: documentID) else { return }
         let store = fileStore
-        let updated = try await Task.detached(priority: .userInitiated) {
+        var updated = try await Task.detached(priority: .userInitiated) {
             try store.saveNativeMarkupEdit(editedImage, forPageID: pageID, in: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[index].folderID
         documents[index] = updated
         filesystemRevision &+= 1
         try persist()
@@ -194,10 +444,11 @@ final class DocumentLibraryStore {
     func resetPageToOriginal(pageID: UUID, in documentID: UUID) async throws {
         guard let current = document(id: documentID) else { return }
         let store = fileStore
-        let updated = try await Task.detached(priority: .userInitiated) {
+        var updated = try await Task.detached(priority: .userInitiated) {
             try store.resetPageToOriginal(pageID: pageID, in: current)
         }.value
         guard let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+        updated.folderID = documents[index].folderID
         documents[index] = updated
         filesystemRevision &+= 1
         try persist()
@@ -246,7 +497,9 @@ final class DocumentLibraryStore {
     }
 
     private func persist() throws {
-        try fileStore.saveSnapshot(DocumentLibrarySnapshot(version: 1, documents: documents))
+        try fileStore.saveSnapshot(
+            DocumentLibrarySnapshot(version: 2, folders: folders, documents: documents)
+        )
         updateEstimatedStorageSummary()
         refreshFolderWatchers()
         scheduleStorageSummaryRefresh()
