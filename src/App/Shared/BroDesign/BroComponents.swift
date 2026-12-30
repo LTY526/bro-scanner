@@ -1,0 +1,832 @@
+// GENERATED FILE — DO NOT EDIT DIRECTLY.
+// Source: LTY526/bro-design (tokens.json + swift/)
+// Regenerate via `npm run build` in bro-design and sync via `scripts/sync.mjs`.
+import Foundation
+import SwiftUI
+import UIKit
+
+// MARK: - Monochrome Circle Icon Badge
+
+/// Canonical monochrome SF Symbol circle badge (idle = neutral monochrome;
+/// active/selected = solid `BroColor.accent` fill with `BroColor.onAccent` glyph).
+struct BroIconBadge: View {
+    let systemName: String
+    var active: Bool = false
+    var size: CGFloat = 32
+    var iconFont: Font = .footnote.weight(.semibold)
+    var idleBackground: Color? = nil
+
+    var body: some View {
+        let bg = active ? BroColor.accent : (idleBackground ?? BroColor.card)
+        let fg = active ? BroColor.onAccent : Color.secondary
+
+        ZStack {
+            Circle().fill(bg)
+            Image(systemName: systemName)
+                .font(iconFont)
+                .foregroundStyle(fg)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Unified Section Header
+
+/// Unified small muted uppercase section header across all Bro apps (`D11` Decision 2).
+struct BroSectionHeader<Trailing: View>: View {
+    let title: String
+    let horizontalInset: CGFloat
+    private let trailing: Trailing
+
+    init(
+        _ title: String,
+        horizontalInset: CGFloat = BroLayoutMetrics.headerHorizontalInset,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.title = title
+        self.horizontalInset = horizontalInset
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BroSpacing.sm) {
+            Text(title)
+                .font(BroTypography.sectionHeader)
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+
+            Spacer(minLength: BroSpacing.sm)
+
+            trailing
+        }
+        .padding(.horizontal, horizontalInset)
+        .padding(.top, 2)
+    }
+}
+
+extension BroSectionHeader where Trailing == EmptyView {
+    init(
+        _ title: String,
+        horizontalInset: CGFloat = BroLayoutMetrics.headerHorizontalInset
+    ) {
+        self.init(title, horizontalInset: horizontalInset) {
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Display / Data Table Section
+
+/// Tier 1 scannable data/display list container (`D11` Decision 5): uppercase section
+/// header sits cleanly above a single `24pt` `BroColor.card` with flat hairline-divided rows.
+struct BroTableSection<Trailing: View, Content: View>: View {
+    let title: String
+    let footer: String?
+    private let trailing: Trailing
+    private let content: Content
+
+    init(
+        _ title: String,
+        footer: String? = nil,
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.footer = footer
+        self.trailing = trailing()
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BroSpacing.sm) {
+            BroSectionHeader(title) {
+                trailing
+            }
+
+            VStack(spacing: 0) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .broSurface()
+
+            if let footer, !footer.isEmpty {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, BroLayoutMetrics.headerHorizontalInset)
+            }
+        }
+    }
+}
+
+extension BroTableSection where Trailing == EmptyView {
+    init(
+        _ title: String,
+        footer: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(title, footer: footer, trailing: { EmptyView() }, content: content)
+    }
+}
+
+/// Hairline row divider inset to the text start column using `@Environment(\.broListDensity)`.
+struct BroTableRowDivider: View {
+    @Environment(\.broListDensity) private var density
+
+    var body: some View {
+        Divider()
+            .padding(.leading, density.dividerInset)
+    }
+}
+
+/// Applies `BroTableSection` + `BroListDensity` geometry (padding, hairline separator inset,
+/// and card surface) to native SwiftUI `List` rows on screens that require `List` for
+/// `.swipeActions` or `.onMove`.
+struct BroTableListRowModifier: ViewModifier {
+    let density: BroListDensity
+
+    func body(content: Content) -> some View {
+        content
+            .listRowInsets(
+                EdgeInsets(
+                    top: density.verticalPadding,
+                    leading: density.horizontalPadding,
+                    bottom: density.verticalPadding,
+                    trailing: density.horizontalPadding
+                )
+            )
+            .alignmentGuide(.listRowSeparatorLeading) { _ in
+                density.dividerInset - density.horizontalPadding
+            }
+            .listRowBackground(BroColor.card)
+    }
+}
+
+extension View {
+    func broTableListRow(density: BroListDensity) -> some View {
+        modifier(BroTableListRowModifier(density: density))
+    }
+}
+
+// MARK: - Card Container & Inset Sub-Card
+
+struct BroCardContainer<Content: View>: View {
+    let title: String
+    let trailing: String?
+    let trailingColor: Color?
+    let footer: String?
+    private let content: Content
+
+    init(
+        title: String,
+        trailing: String? = nil,
+        trailingColor: Color? = nil,
+        footer: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.trailing = trailing
+        self.trailingColor = trailingColor
+        self.footer = footer
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BroSectionHeader(title) {
+                if let trailing, !trailing.isEmpty {
+                    Text(trailing)
+                        .font(BroTypography.chipLabel)
+                        .foregroundStyle(trailingColor ?? BroColor.accent)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+
+            content
+
+            if let footer, !footer.isEmpty {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, BroLayoutMetrics.headerHorizontalInset)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(BroLayoutMetrics.outerCardPadding)
+        .broSurface()
+    }
+}
+
+struct BroInsetSubCardModifier: ViewModifier {
+    @Environment(\.broTheme) private var theme
+    let highlighted: Bool
+    let borderColor: Color?
+
+    func body(content: Content) -> some View {
+        let radius = BroLayoutMetrics.innerCornerRadius(for: theme.metrics.cardRadius)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let fill: Color = highlighted ? BroColor.accent.opacity(0.10) : BroColor.paper
+        let resolvedBorder: Color = if let borderColor {
+            borderColor
+        } else if highlighted {
+            BroColor.accent
+        } else {
+            BroColor.border
+        }
+        let lineWidth: CGFloat = (borderColor != nil || highlighted) ? BroBorder.highlighted : BroBorder.standard
+
+        content
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(resolvedBorder, lineWidth: lineWidth)
+            }
+    }
+}
+
+extension View {
+    func broInsetSubCard(highlighted: Bool = false, borderColor: Color? = nil) -> some View {
+        modifier(BroInsetSubCardModifier(highlighted: highlighted, borderColor: borderColor))
+    }
+
+    func broKeyboardDoneToolbar(title: String = "Done") -> some View {
+        modifier(BroKeyboardDoneToolbar(title: title))
+    }
+}
+
+// MARK: - Summary Tile
+
+struct BroSummaryTile: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let title: String
+    let value: Text
+    let accented: Bool
+    let accessibilityIdentifier: String?
+
+    init(
+        title: String,
+        value: Text,
+        accented: Bool = false,
+        accessibilityIdentifier: String? = nil
+    ) {
+        self.title = title
+        self.value = value
+        self.accented = accented
+        self.accessibilityIdentifier = accessibilityIdentifier
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(
+            cornerRadius: BroLayoutMetrics.summaryTileRadius,
+            style: .continuous
+        )
+
+        VStack(spacing: 3) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            value
+                .font(BroTypography.metricValue)
+                .foregroundStyle(accented ? BroColor.accent : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BroSpacing.md)
+        .padding(.horizontal, BroLayoutMetrics.insetRowHorizontalPadding)
+        .background(
+            shape.fill(accented ? BroColor.statusPillFill(for: BroColor.accent, colorScheme: colorScheme) : BroColor.card)
+        )
+        .overlay(
+            shape.stroke(
+                accented ? BroColor.accent.opacity(0.28) : BroColor.border,
+                lineWidth: BroBorder.standard
+            )
+        )
+        .accessibilityElement(children: .combine)
+        .modifier(BroOptionalAccessibilityIdentifierModifier(identifier: accessibilityIdentifier))
+    }
+}
+
+// MARK: - Liquid Glass Filter Chip & Borderless Status Pill
+
+/// Reusable iOS 26 Liquid Glass capsule chrome for `Menu`-backed selector chips,
+/// visually matched to `BroFilterChip`.
+struct BroFilterChipLabel: View {
+    let title: String
+    let systemImage: String?
+    let trailingSystemImage: String?
+    let count: Int?
+    let isSelected: Bool
+    let isDisabled: Bool
+    let expandWidth: Bool
+
+    init(
+        title: String,
+        systemImage: String? = nil,
+        trailingSystemImage: String? = nil,
+        count: Int? = nil,
+        isSelected: Bool,
+        isDisabled: Bool = false,
+        expandWidth: Bool = false
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.trailingSystemImage = trailingSystemImage
+        self.count = count
+        self.isSelected = isSelected
+        self.isDisabled = isDisabled
+        self.expandWidth = expandWidth
+    }
+
+    var body: some View {
+        chipChrome
+            .frame(minHeight: BroLayoutMetrics.minimumHitSize)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var chipChrome: some View {
+        let content = HStack(spacing: 5) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+
+            Text(title)
+                .font(BroTypography.chipLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            if let count {
+                Text("\(count)")
+                    .font(.caption2.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? BroColor.onAccent.opacity(0.9) : Color.secondary)
+            }
+
+            if let trailingSystemImage {
+                Image(systemName: trailingSystemImage)
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(foregroundColor)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: expandWidth ? .infinity : nil, minHeight: 38)
+
+        if isDisabled {
+            content
+                .background(Color.primary.opacity(0.06), in: Capsule())
+        } else if isSelected {
+            content
+                .glassEffect(.regular.tint(BroColor.glassTint(BroColor.accent)).interactive(), in: .capsule)
+        } else {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+        }
+    }
+
+    private var foregroundColor: Color {
+        if isDisabled {
+            return Color.secondary.opacity(0.5)
+        }
+        return isSelected ? BroColor.onAccent : Color.primary
+    }
+}
+
+// MARK: - Interactive Selector Chips & Read-Only Status Pills
+
+/// Canonical interactive Liquid Glass filter/option chip (`D11` Decision 4B).
+///
+/// Selector grammar across Bro apps:
+/// - 2–3 mutually exclusive view/mode switches use native iOS 26 `.pickerStyle(.segmented)`.
+/// - Multi-option filter strips, currency strips, date quick-picks, and optional toggle chips
+///   use `BroFilterChip` (`.glassProminent` @ `0.92` tint when active, `.glass` when idle,
+///   `.controlSize(.regular)`, `>= 44pt` hit target).
+/// - Non-interactive status labels use `BroStatusPill` (soft-tinted WCAG 2.1 AA capsule).
+struct BroFilterChip: View {
+    let title: String
+    let systemImage: String?
+    let count: Int?
+    let isSelected: Bool
+    let isDisabled: Bool
+    let expandWidth: Bool
+    let action: () -> Void
+
+    init(
+        title: String,
+        systemImage: String? = nil,
+        count: Int? = nil,
+        isSelected: Bool,
+        isDisabled: Bool = false,
+        expandWidth: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.count = count
+        self.isSelected = isSelected
+        self.isDisabled = isDisabled
+        self.expandWidth = expandWidth
+        self.action = action
+    }
+
+    var body: some View {
+        styledButton
+            .disabled(isDisabled)
+            .frame(minHeight: BroLayoutMetrics.minimumHitSize)
+            .contentShape(Rectangle())
+            .hoverEffect()
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var styledButton: some View {
+        if isSelected {
+            Button(action: action) {
+                labelContent
+                    .foregroundStyle(isDisabled ? Color.secondary : BroColor.onAccent)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.regular)
+            .tint(BroColor.glassTint(BroColor.accent))
+        } else {
+            Button(action: action) {
+                labelContent
+                    .foregroundStyle(isDisabled ? Color.secondary.opacity(0.5) : Color.primary)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.regular)
+        }
+    }
+
+    private var labelContent: some View {
+        HStack(spacing: 5) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+
+            Text(title)
+                .font(BroTypography.chipLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            if let count {
+                Text("\(count)")
+                    .font(.caption2.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? BroColor.onAccent.opacity(0.9) : Color.secondary)
+            }
+        }
+        .frame(maxWidth: expandWidth ? .infinity : nil)
+    }
+}
+
+/// Read-only borderless soft-tinted WCAG AA status badge (`D04` & `D11` Decision 4B).
+struct BroStatusPill: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let text: String
+    let systemImage: String?
+    let tint: Color?
+    let filled: Bool
+    let filledForeground: Color?
+    let allowShrinking: Bool
+
+    init(
+        _ text: String,
+        systemImage: String? = nil,
+        tint: Color? = nil,
+        filled: Bool = false,
+        filledForeground: Color? = nil,
+        allowShrinking: Bool = false
+    ) {
+        self.text = text
+        self.systemImage = systemImage
+        self.tint = tint
+        self.filled = filled
+        self.filledForeground = filledForeground
+        self.allowShrinking = allowShrinking
+    }
+
+    var body: some View {
+        let resolvedTint = tint ?? BroColor.accent
+        let fill: Color = filled
+            ? resolvedTint
+            : BroColor.statusPillFill(for: resolvedTint, colorScheme: colorScheme)
+        let foreground: Color = filled
+            ? (filledForeground ?? BroColor.onAccent)
+            : BroColor.statusPillForeground(
+                for: resolvedTint,
+                colorScheme: colorScheme,
+                palette: BroActivePalette.shared.palette
+            )
+
+        HStack(spacing: BroSpacing.xs) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(BroTypography.pillLabel)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(BroTypography.pillLabel)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(allowShrinking ? 0.75 : 1.0)
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, BroSpacing.sm)
+        .padding(.vertical, 3)
+        .background(fill, in: Capsule())
+        .fixedSize(horizontal: !allowShrinking, vertical: true)
+    }
+}
+
+// MARK: - Inline Status Banner
+
+struct BroInlineStatusBanner: View {
+    enum Style: Sendable {
+        case info
+        case warning
+        case error
+        case success
+    }
+
+    @Environment(\.broTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    let title: String?
+    let message: String
+    let style: Style
+    let actionTitle: String?
+    let actionAccessibilityIdentifier: String?
+    let actionDisabled: Bool
+    let onAction: (() -> Void)?
+    let onDismiss: (() -> Void)?
+
+    init(
+        title: String? = nil,
+        message: String,
+        style: Style = .info,
+        actionTitle: String? = nil,
+        actionAccessibilityIdentifier: String? = nil,
+        actionDisabled: Bool = false,
+        onAction: (() -> Void)? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.message = message
+        self.style = style
+        self.actionTitle = actionTitle
+        self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
+        self.actionDisabled = actionDisabled
+        self.onAction = onAction
+        self.onDismiss = onDismiss
+    }
+
+    var body: some View {
+        let radius = BroLayoutMetrics.innerCornerRadius(for: theme.metrics.cardRadius)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let tintColor: Color = switch style {
+        case .info: BroColor.accent
+        case .warning: BroColor.statusWarning
+        case .error: BroColor.statusNegative
+        case .success: BroColor.statusPositive
+        }
+        let iconName = switch style {
+        case .info: "info.circle.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .error: "exclamationmark.triangle.fill"
+        case .success: "checkmark.circle.fill"
+        }
+
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: iconName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tintColor)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                if let title, !title.isEmpty {
+                    Text(title)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(.primary)
+                }
+                Text(message)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, BroSpacing.xs)
+
+            if let actionTitle, let onAction {
+                actionButton(title: actionTitle, action: onAction)
+            }
+
+            if let onDismiss {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(
+                            minWidth: BroLayoutMetrics.minimumHitSize,
+                            minHeight: BroLayoutMetrics.minimumHitSize
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+            }
+        }
+        .padding(.leading, BroSpacing.md)
+        .padding(.trailing, (onDismiss != nil || actionTitle != nil) ? BroSpacing.xs : BroSpacing.md)
+        .padding(.vertical, BroSpacing.sm)
+        .background(BroColor.statusPillFill(for: tintColor, colorScheme: colorScheme), in: shape)
+        .overlay {
+            shape.strokeBorder(tintColor.opacity(0.28), lineWidth: BroBorder.standard)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(title: String, action: @escaping () -> Void) -> some View {
+        let button = Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(BroColor.accent)
+                .padding(.horizontal, 10)
+                .frame(
+                    minWidth: BroLayoutMetrics.minimumHitSize,
+                    minHeight: BroLayoutMetrics.minimumHitSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(actionDisabled)
+
+        if let actionAccessibilityIdentifier {
+            button.accessibilityIdentifier(actionAccessibilityIdentifier)
+        } else {
+            button
+        }
+    }
+}
+
+// MARK: - Hero Banner
+
+struct BroHeroBanner<Accessory: View>: View {
+    @Environment(\.broTheme) private var theme
+
+    let systemImage: String
+    let title: String
+    let subtitle: String
+    let titleLineLimit: Int?
+    let subtitleLineLimit: Int?
+    private let accessory: Accessory
+
+    init(
+        systemImage: String,
+        title: String,
+        subtitle: String,
+        titleLineLimit: Int? = 1,
+        subtitleLineLimit: Int? = nil,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.systemImage = systemImage
+        self.title = title
+        self.subtitle = subtitle
+        self.titleLineLimit = titleLineLimit
+        self.subtitleLineLimit = subtitleLineLimit
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.metrics.cardRadius, style: .continuous)
+
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(BroColor.heroHighlight)
+                .frame(width: 48, height: 48)
+                .background(Color.white.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: BroSpacing.xs) {
+                HStack(spacing: BroSpacing.sm) {
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(titleLineLimit)
+                    accessory
+                }
+
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(BroColor.heroHighlight.opacity(0.92))
+                    .lineLimit(subtitleLineLimit)
+                    .fixedSize(horizontal: false, vertical: subtitleLineLimit == nil)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(BroSpacing.lg)
+        .background(BroColor.heroSurface, in: shape)
+        .overlay {
+            shape.stroke(BroColor.heroHighlight.opacity(0.22), lineWidth: BroBorder.standard)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension BroHeroBanner where Accessory == EmptyView {
+    init(
+        systemImage: String,
+        title: String,
+        subtitle: String,
+        titleLineLimit: Int? = 1,
+        subtitleLineLimit: Int? = nil
+    ) {
+        self.init(
+            systemImage: systemImage,
+            title: title,
+            subtitle: subtitle,
+            titleLineLimit: titleLineLimit,
+            subtitleLineLimit: subtitleLineLimit
+        ) {
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Sticky Footer Bar
+
+struct BroStickyFooterBar<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            content
+                .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
+                .padding(.vertical, 10)
+        }
+        .background(.ultraThinMaterial)
+    }
+}
+
+// MARK: - Keyboard Done Toolbar
+
+struct BroKeyboardDoneToolbar: ViewModifier {
+    let title: String
+
+    init(title: String = "Done") {
+        self.title = title
+    }
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(title) {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil,
+                        from: nil,
+                        for: nil
+                    )
+                }
+                .fontWeight(.semibold)
+            }
+        }
+    }
+}
+
+// MARK: - Internal Helpers
+
+private struct BroOptionalAccessibilityIdentifierModifier: ViewModifier {
+    let identifier: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let identifier, !identifier.isEmpty {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
+    }
+}

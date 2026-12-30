@@ -31,7 +31,7 @@ struct DocumentThumbnailView: View {
     let relativePath: String?
     let fileStore: DocumentFileStore
     var refreshToken: Int = 0
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = BroRadius.inner
     var contentMode: ContentMode = .fill
 
     @State private var image: UIImage?
@@ -51,16 +51,16 @@ struct DocumentThumbnailView: View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         Color.clear
-            .background(isMissing ? Color.orange.opacity(0.12) : Color.primary.opacity(0.05))
+            .background(isMissing ? BroColor.statusWarning.opacity(0.12) : BroColor.surfaceSubtle)
             .overlay {
                 if isMissing {
                     VStack(spacing: 4) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.title3.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BroColor.statusWarning)
                         Text("Missing")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BroColor.statusWarning)
                     }
                     .padding(6)
                 } else if let current = displayedImage {
@@ -82,7 +82,7 @@ struct DocumentThumbnailView: View {
             .clipped()
             .clipShape(shape)
             .overlay {
-                shape.stroke(isMissing ? Color.orange.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                shape.stroke(isMissing ? BroColor.statusWarning.opacity(0.45) : BroColor.border, lineWidth: BroBorder.standard)
             }
             .task(id: taskKey) {
                 await loadThumbnail()

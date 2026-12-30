@@ -50,8 +50,8 @@ struct DocumentDetailView: View {
                 )
             }
         }
-        .background(Color.scanPaper)
-        .tint(Color.scanAccent)
+        .background(BroColor.paper)
+        .tint(BroColor.accent)
         .navigationTitle(document?.title ?? "Document")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -62,7 +62,7 @@ struct DocumentDetailView: View {
                     } label: {
                         Image(systemName: "trash")
                     }
-                    .tint(.red)
+                    .tint(BroColor.statusNegative)
                     .accessibilityLabel("Delete document")
                     .accessibilityIdentifier("detail.deleteDocument")
                 }
@@ -206,12 +206,12 @@ struct DocumentDetailView: View {
         let selectedFilesCount = availableSelected.reduce(0) { $0 + $1.files.count }
 
         return ScrollView {
-            VStack(spacing: EditorialLayoutMetrics.sectionSpacing) {
+            VStack(spacing: BroLayoutMetrics.sectionSpacing) {
                 pagePreviewSection(doc, missingPages: missingPages)
                 metadataSection(doc)
                 formatsSection(doc)
             }
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+            .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
             .padding(.top, 10)
             .padding(.bottom, 108)
         }
@@ -239,11 +239,11 @@ struct DocumentDetailView: View {
                                 relativePath: page.renderedRelativePath,
                                 fileStore: library.fileStore,
                                 refreshToken: library.filesystemRevision ^ doc.revision,
-                                cornerRadius: 16,
+                                cornerRadius: BroRadius.summaryTile,
                                 contentMode: .fit
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(8)
+                            .padding(BroSpacing.sm)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("detail.previewPage")
@@ -252,7 +252,7 @@ struct DocumentDetailView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: doc.pages.count > 1 ? .automatic : .never))
                 .frame(height: 290)
-                .background(Color.scanPaper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(BroColor.paper, in: RoundedRectangle(cornerRadius: BroRadius.presetTile, style: .continuous))
 
                 Text("\(min(currentPageIndex + 1, max(1, doc.pages.count))) / \(doc.pages.count)")
                     .font(.caption.weight(.bold).monospacedDigit())
@@ -298,30 +298,24 @@ struct DocumentDetailView: View {
             }
 
             if missingPages > 0 {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    Text("\(missingPages) scanned source page\(missingPages == 1 ? " is" : "s are") missing in Files. Creating formats requires intact source pages.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                    Spacer()
-                }
-                .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                BroInlineStatusBanner(
+                    message: "\(missingPages) scanned source page\(missingPages == 1 ? " is" : "s are") missing in Files. Creating formats requires intact source pages.",
+                    style: .warning
+                )
             }
         }
-        .padding(EditorialLayoutMetrics.outerCardPadding)
-        .registrySurface()
+        .padding(BroLayoutMetrics.outerCardPadding)
+        .broSurface()
     }
 
     private func metadataSection(_ doc: ScannedDocument) -> some View {
-        EditorialCardContainer(
+        BroCardContainer(
             title: "Document Info",
             trailing: doc.pageCountLabel,
             footer: "Stored in \(DocumentFileStore.filesDisplayPath)"
         ) {
             VStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: BroSpacing.xs) {
                     Text("Name")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -335,10 +329,10 @@ struct DocumentDetailView: View {
                         }
                         .accessibilityIdentifier("detail.titleField")
                 }
-                .padding(12)
-                .editorialInsetSubCard(highlighted: focusedField == .title)
+                .padding(BroSpacing.md)
+                .broInsetSubCard(highlighted: focusedField == .title)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: BroSpacing.xs) {
                     Text("Description")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -348,17 +342,21 @@ struct DocumentDetailView: View {
                         .focused($focusedField, equals: .notes)
                         .accessibilityIdentifier("detail.notesField")
                 }
-                .padding(12)
-                .editorialInsetSubCard(highlighted: focusedField == .notes)
+                .padding(BroSpacing.md)
+                .broInsetSubCard(highlighted: focusedField == .notes)
 
                 Button {
                     focusedField = nil
                     folderPickerDocument = doc
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: doc.folderID == nil ? "tray" : "folder.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.scanAccent)
+                        BroIconBadge(
+                            systemName: doc.folderID == nil ? "tray" : "folder.fill",
+                            active: doc.folderID != nil,
+                            size: 32,
+                            iconFont: .footnote.weight(.semibold),
+                            idleBackground: BroColor.card
+                        )
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Folder")
@@ -376,8 +374,8 @@ struct DocumentDetailView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.tertiary)
                     }
-                    .padding(12)
-                    .editorialInsetSubCard(highlighted: false)
+                    .padding(BroSpacing.md)
+                    .broInsetSubCard(highlighted: false)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("detail.folderButton")
@@ -389,8 +387,8 @@ struct DocumentDetailView: View {
                             commitMetadataDrafts()
                             AppHaptics.success()
                         }
-                        .buttonStyle(.registry)
-                        .controlSize(.small)
+                        .buttonStyle(.bro)
+                        .controlSize(.regular)
                         .accessibilityIdentifier("detail.saveInfo")
                     }
                     Spacer()
@@ -398,13 +396,13 @@ struct DocumentDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, BroSpacing.xs)
             }
         }
     }
 
     private func formatsSection(_ doc: ScannedDocument) -> some View {
-        EditorialCardContainer(
+        BroCardContainer(
             title: "Formats",
             trailing: "\(selectedQuality.displayName) quality",
             footer: "Each quality tier keeps its own JPEG and PDF files. Select any available formats to export."
@@ -481,8 +479,7 @@ struct DocumentDetailView: View {
             return "Export \(selectedArtifacts.count) Formats (\(selectedFilesCount) files)"
         }()
 
-        return VStack(spacing: 0) {
-            Divider()
+        return BroStickyFooterBar {
             Button {
                 let urls = library.fileStore.fileURLs(for: selectedArtifacts)
                 guard !urls.isEmpty else {
@@ -495,14 +492,11 @@ struct DocumentDetailView: View {
                 Label(label, systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.registry)
+            .buttonStyle(.bro)
             .controlSize(.large)
             .disabled(!canExport)
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-            .padding(.vertical, 10)
             .accessibilityIdentifier("detail.exportSelected")
         }
-        .background(.ultraThinMaterial)
     }
 
     private func selectedAvailableArtifacts(in doc: ScannedDocument) -> [ConvertedArtifact] {
@@ -601,14 +595,10 @@ struct DocumentDetailView: View {
 }
 
 private struct DocumentActionButtonLabel: View {
-    @Environment(\.registryTheme) private var theme
-
     let title: String
     let systemImage: String
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.metrics.controlRadius, style: .continuous)
-
         HStack(spacing: 6) {
             Image(systemName: systemImage)
             Text(title)
@@ -617,14 +607,11 @@ private struct DocumentActionButtonLabel: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .foregroundStyle(Color.primary)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, BroSpacing.md)
         .frame(maxWidth: .infinity)
-        .frame(height: 40)
-        .background(Color.scanPaper.opacity(0.65), in: shape)
-        .overlay {
-            shape.stroke(theme.border, lineWidth: theme.metrics.borderWidth)
-        }
-        .contentShape(shape)
+        .frame(minHeight: BroLayoutMetrics.minimumHitSize)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .contentShape(Capsule())
     }
 }
 
@@ -652,7 +639,7 @@ private struct UnifiedFormatRow: View {
                               ? "exclamationmark.triangle.fill"
                               : (isSelected ? "checkmark.circle.fill" : "circle"))
                             .font(.title3)
-                            .foregroundStyle(isMissing ? .orange : (isSelected ? Color.scanAccent : .secondary))
+                            .foregroundStyle(isMissing ? BroColor.statusWarning : (isSelected ? BroColor.accent : .secondary))
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
@@ -661,21 +648,9 @@ private struct UnifiedFormatRow: View {
                                     .foregroundStyle(.primary)
 
                                 if let badge = status?.badgeText {
-                                    Text(badge)
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.orange)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.orange.opacity(0.14), in: Capsule())
-                                        .fixedSize()
+                                    BroStatusPill(badge, tint: BroColor.statusWarning)
                                 } else if isOutdated {
-                                    Text("Outdated")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.orange)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.orange.opacity(0.14), in: Capsule())
-                                        .fixedSize()
+                                    BroStatusPill("Outdated", tint: BroColor.statusWarning)
                                 }
                             }
 
@@ -698,11 +673,12 @@ private struct UnifiedFormatRow: View {
                 .disabled(isMissing)
             } else {
                 HStack(spacing: 10) {
-                    Image(systemName: format.systemImage)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.scanAccent)
-                        .frame(width: 32, height: 32)
-                        .background(Color.scanAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    BroIconBadge(
+                        systemName: format.systemImage,
+                        size: 36,
+                        iconFont: .subheadline.weight(.semibold),
+                        idleBackground: BroColor.card
+                    )
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(format.displayName)
@@ -721,26 +697,27 @@ private struct UnifiedFormatRow: View {
                     if isWorking {
                         ProgressView()
                             .controlSize(.small)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, BroSpacing.sm)
                     } else {
                         Text(isMissing ? "Restore" : (isOutdated ? "Update" : "Convert"))
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.scanOnAccent)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Color.scanAccent, in: Capsule())
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bro)
+                .controlSize(.regular)
                 .disabled(isWorking)
                 .accessibilityIdentifier("detail.convert.\(format.rawValue)")
             } else {
                 Button(action: onPreview) {
                     Image(systemName: "eye")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.scanAccent)
-                        .frame(width: 34, height: 34)
-                        .background(Color.scanAccent.opacity(0.10), in: Circle())
+                        .foregroundStyle(BroColor.accent)
+                        .frame(width: 38, height: 38)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .frame(
+                            minWidth: BroLayoutMetrics.minimumHitSize,
+                            minHeight: BroLayoutMetrics.minimumHitSize
+                        )
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Preview \(format.displayName)")
@@ -761,22 +738,16 @@ private struct UnifiedFormatRow: View {
                     Image(systemName: "ellipsis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 34)
+                        .frame(width: 28, height: 38)
                         .contentShape(Rectangle())
                 }
             }
         }
-        .padding(12)
-        .editorialInsetSubCard(highlighted: isSelected)
-        .overlay {
-            if isMissing {
-                RoundedRectangle(
-                    cornerRadius: EditorialLayoutMetrics.innerCornerRadius(for: 24),
-                    style: .continuous
-                )
-                .strokeBorder(Color.orange.opacity(0.55), lineWidth: 1.5)
-            }
-        }
+        .padding(BroSpacing.md)
+        .broInsetSubCard(
+            highlighted: isSelected,
+            borderColor: isMissing ? BroColor.statusWarning.opacity(0.55) : nil
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.format.\(format.rawValue)")
     }

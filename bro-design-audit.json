@@ -1,0 +1,8 @@
+{
+  "scanPaths": [
+    "src/App"
+  ],
+  "allowlist": [
+    "src/App/Storage/DocumentImageProcessor.swift"
+  ]
+}

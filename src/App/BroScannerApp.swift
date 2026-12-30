@@ -8,12 +8,17 @@ struct BroScannerApp: App {
 
     init() {
         let env = ProcessInfo.processInfo.environment
-        let appearanceStore = AppearanceStore(environment: env)
+        let appearanceStore = AppearanceStore(environment: env, syncsActivePalette: true)
         #if DEBUG
-        if env["BRO_SCANNER_TEST_STORE"] != nil,
-           let rawMode = env["BRO_SCANNER_APPEARANCE"],
-           let overrideMode = AppearanceMode(rawValue: rawMode) {
-            appearanceStore.mode = overrideMode
+        if env["BRO_SCANNER_TEST_STORE"] != nil {
+            if let rawMode = env["BRO_SCANNER_APPEARANCE"],
+               let overrideMode = BroAppearanceMode(rawValue: rawMode) {
+                appearanceStore.mode = overrideMode
+            }
+            if let rawPreset = env["BRO_SCANNER_PRESET"],
+               let overridePreset = BroPreset(rawValue: rawPreset) {
+                appearanceStore.preset = overridePreset
+            }
         }
         #endif
         let fileStore = DocumentFileStore(environment: env)
@@ -32,8 +37,7 @@ struct BroScannerApp: App {
                 .environment(appearance)
                 .environment(library)
                 .preferredColorScheme(appearance.mode.colorScheme)
-                .registryTheme(.scan)
-                .tint(Color.scanAccent)
+                .broTheme(BroTheme.from(palette: appearance.preset.palette))
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         library.verifyFilesOnDisk()

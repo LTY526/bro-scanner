@@ -47,24 +47,25 @@ struct FolderPickerSheet: View {
                             }
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: "folder.badge.plus")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(Color.scanAccent)
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.scanAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                BroIconBadge(
+                                    systemName: "folder.badge.plus",
+                                    active: true,
+                                    size: 36,
+                                    iconFont: .body.weight(.semibold)
+                                )
                                 Text("New Folder")
                                     .font(.body.weight(.semibold))
-                                    .foregroundStyle(Color.scanAccent)
+                                    .foregroundStyle(BroColor.accent)
                                 Spacer()
                             }
-                            .padding(12)
-                            .registrySurface()
+                            .padding(BroLayoutMetrics.outerCardPadding)
+                            .broSurface()
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("folderPicker.newFolder")
                     }
 
-                    VStack(spacing: 8) {
+                    VStack(spacing: BroSpacing.sm) {
                         folderOptionRow(
                             title: "Ungrouped",
                             subtitle: "Keep at top level of Documents",
@@ -93,11 +94,12 @@ struct FolderPickerSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
+                .padding(.top, BroSpacing.md)
+                .padding(.bottom, BroSpacing.xxl)
             }
-            .background(Color.scanPaper)
+            .background(BroColor.paper)
+            .tint(BroColor.accent)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -122,19 +124,15 @@ struct FolderPickerSheet: View {
 
     private var newFolderComposer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("New Folder")
-                .font(.caption.weight(.bold))
-                .textCase(.uppercase)
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
+            BroSectionHeader("New Folder", horizontalInset: 0)
 
             TextField("Folder name", text: $newFolderName)
                 .font(.body.weight(.semibold))
                 .focused($isNewFolderFocused)
                 .submitLabel(.done)
                 .onSubmit(createAndSelectFolder)
-                .padding(12)
-                .editorialInsetSubCard(highlighted: isNewFolderFocused)
+                .padding(BroSpacing.md)
+                .broInsetSubCard(highlighted: isNewFolderFocused)
                 .accessibilityIdentifier("folderPicker.newFolderField")
 
             HStack(spacing: 10) {
@@ -145,23 +143,20 @@ struct FolderPickerSheet: View {
                         isNewFolderFocused = false
                     }
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.scanPaper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .buttonStyle(.broSecondary)
+                .controlSize(.regular)
 
                 Button("Create & Move") {
                     createAndSelectFolder()
                 }
-                .buttonStyle(.registry)
+                .buttonStyle(.bro)
                 .controlSize(.regular)
                 .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("folderPicker.createAndMove")
             }
         }
-        .padding(14)
-        .registrySurface()
+        .padding(BroLayoutMetrics.outerCardPadding)
+        .broSurface()
     }
 
     private func folderOptionRow(
@@ -172,15 +167,14 @@ struct FolderPickerSheet: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(isSelected ? Color.scanOnAccent : Color.scanAccent)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        isSelected ? Color.scanAccent : Color.scanAccent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
+            HStack(spacing: BroSpacing.md) {
+                BroIconBadge(
+                    systemName: systemImage,
+                    active: isSelected,
+                    size: 36,
+                    iconFont: .body.weight(.semibold),
+                    idleBackground: BroColor.paper
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -197,15 +191,15 @@ struct FolderPickerSheet: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.scanAccent)
+                        .foregroundStyle(BroColor.accent)
                 }
             }
-            .padding(12)
-            .registrySurface()
+            .padding(BroLayoutMetrics.outerCardPadding)
+            .broSurface()
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.scanAccent.opacity(0.65), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: BroRadius.card, style: .continuous)
+                        .strokeBorder(BroColor.accent.opacity(0.65), lineWidth: BroBorder.highlighted)
                 }
             }
         }

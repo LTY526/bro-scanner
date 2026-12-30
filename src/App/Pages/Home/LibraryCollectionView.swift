@@ -20,6 +20,7 @@ private struct HeaderRenderSignature: Equatable {
     let isSearching: Bool
     let showsViewModePicker: Bool
     let viewMode: LibraryViewMode
+    let preset: BroPreset
 }
 
 private struct FolderRenderSignature: Equatable {
@@ -33,6 +34,7 @@ private struct FolderRenderSignature: Equatable {
     let isSelecting: Bool
     let isSelected: Bool
     let isDropTarget: Bool
+    let preset: BroPreset
 }
 
 private struct DocumentRenderSignature: Equatable {
@@ -42,6 +44,7 @@ private struct DocumentRenderSignature: Equatable {
     let viewMode: LibraryViewMode
     let isSelecting: Bool
     let isSelected: Bool
+    let preset: BroPreset
 }
 
 struct LibraryCollectionView: UIViewControllerRepresentable {
@@ -59,6 +62,7 @@ struct LibraryCollectionView: UIViewControllerRepresentable {
     let selectedFolderIDs: Set<UUID>
     let selectedDocumentIDs: Set<UUID>
     let filesystemRevision: Int
+    let preset: BroPreset
 
     let onChangeViewMode: (LibraryViewMode) -> Void
     let onRefresh: () -> Void
@@ -128,8 +132,8 @@ final class LibraryCollectionViewController: UIViewController,
         cv.backgroundColor = .clear
         cv.alwaysBounceVertical = true
         cv.keyboardDismissMode = .interactive
-        cv.contentInset.bottom = EditorialLayoutMetrics.tabBarScrollClearance
-        cv.verticalScrollIndicatorInsets.bottom = EditorialLayoutMetrics.tabBarScrollClearance
+        cv.contentInset.bottom = BroLayoutMetrics.tabBarScrollClearance
+        cv.verticalScrollIndicatorInsets.bottom = BroLayoutMetrics.tabBarScrollClearance
         cv.delegate = self
         cv.dragDelegate = self
         cv.dropDelegate = self
@@ -168,11 +172,11 @@ final class LibraryCollectionViewController: UIViewController,
             parentDropZoneView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             parentDropZoneView.leadingAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.leadingAnchor,
-                constant: EditorialLayoutMetrics.screenHorizontalPadding
+                constant: BroLayoutMetrics.screenHorizontalPadding
             ),
             parentDropZoneView.trailingAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.trailingAnchor,
-                constant: -EditorialLayoutMetrics.screenHorizontalPadding
+                constant: -BroLayoutMetrics.screenHorizontalPadding
             )
         ])
     }
@@ -243,9 +247,9 @@ final class LibraryCollectionViewController: UIViewController,
                 let layoutSection = NSCollectionLayoutSection(group: group)
                 layoutSection.contentInsets = NSDirectionalEdgeInsets(
                     top: 8,
-                    leading: EditorialLayoutMetrics.screenHorizontalPadding,
+                    leading: BroLayoutMetrics.screenHorizontalPadding,
                     bottom: 10,
-                    trailing: EditorialLayoutMetrics.screenHorizontalPadding
+                    trailing: BroLayoutMetrics.screenHorizontalPadding
                 )
                 return layoutSection
 
@@ -263,9 +267,9 @@ final class LibraryCollectionViewController: UIViewController,
                     layoutSection.interGroupSpacing = 10
                     layoutSection.contentInsets = NSDirectionalEdgeInsets(
                         top: 4,
-                        leading: EditorialLayoutMetrics.screenHorizontalPadding,
+                        leading: BroLayoutMetrics.screenHorizontalPadding,
                         bottom: 12,
-                        trailing: EditorialLayoutMetrics.screenHorizontalPadding
+                        trailing: BroLayoutMetrics.screenHorizontalPadding
                     )
 
                 case .grid:
@@ -288,9 +292,9 @@ final class LibraryCollectionViewController: UIViewController,
                     layoutSection.interGroupSpacing = 12
                     layoutSection.contentInsets = NSDirectionalEdgeInsets(
                         top: 4,
-                        leading: EditorialLayoutMetrics.screenHorizontalPadding,
+                        leading: BroLayoutMetrics.screenHorizontalPadding,
                         bottom: 14,
-                        trailing: EditorialLayoutMetrics.screenHorizontalPadding
+                        trailing: BroLayoutMetrics.screenHorizontalPadding
                     )
                 }
 
@@ -342,8 +346,7 @@ final class LibraryCollectionViewController: UIViewController,
                         .accessibilityIdentifier("home.viewMode")
                     }
                 }
-                .registryTheme(.scan)
-                .tint(Color.scanAccent)
+                .broTheme(BroTheme.from(palette: currentProps.preset.palette))
             }
             .margins(.all, 0)
             .background(Color.clear)
@@ -388,8 +391,7 @@ final class LibraryCollectionViewController: UIViewController,
                         )
                     }
                 }
-                .registryTheme(.scan)
-                .tint(Color.scanAccent)
+                .broTheme(BroTheme.from(palette: currentProps.preset.palette))
             }
             .margins(.all, 0)
             .background(Color.clear)
@@ -430,8 +432,7 @@ final class LibraryCollectionViewController: UIViewController,
                         )
                     }
                 }
-                .registryTheme(.scan)
-                .tint(Color.scanAccent)
+                .broTheme(BroTheme.from(palette: currentProps.preset.palette))
             }
             .margins(.all, 0)
             .background(Color.clear)
@@ -457,11 +458,11 @@ final class LibraryCollectionViewController: UIViewController,
                 title = self.props.isSearching || self.props.isInsideFolder ? "Documents" : "Ungrouped"
                 count = self.props.documents.count
             }
+            let activePalette = self.props.preset.palette
             supplementaryView.backgroundConfiguration = .clear()
             supplementaryView.contentConfiguration = UIHostingConfiguration {
                 LibrarySectionHeaderView(title: title, count: count)
-                    .registryTheme(.scan)
-                    .tint(Color.scanAccent)
+                    .broTheme(BroTheme.from(palette: activePalette))
             }
             .margins(.all, 0)
             .background(Color.clear)
@@ -506,6 +507,7 @@ final class LibraryCollectionViewController: UIViewController,
         let modeChanged = currentViewMode != newProps.viewMode
         let headersToggled = showsSectionHeaders(for: oldProps) != showsSectionHeaders(for: newProps)
         let searchToggled = oldProps.isSearching != newProps.isSearching
+        let presetChanged = oldProps.preset != newProps.preset
 
         self.props = newProps
         self.currentViewMode = newProps.viewMode
@@ -558,7 +560,8 @@ final class LibraryCollectionViewController: UIViewController,
             isInsideFolder: newProps.isInsideFolder,
             isSearching: newProps.isSearching,
             showsViewModePicker: newProps.showsViewModePicker,
-            viewMode: newProps.viewMode
+            viewMode: newProps.viewMode,
+            preset: newProps.preset
         )
         if showHeader, existingItems.contains(.header), lastHeaderSignature != newHeaderSignature {
             itemsToReconfigure.append(.header)
@@ -579,7 +582,8 @@ final class LibraryCollectionViewController: UIViewController,
                 viewMode: newProps.viewMode,
                 isSelecting: newProps.isSelecting,
                 isSelected: newProps.selectedFolderIDs.contains(folder.id),
-                isDropTarget: highlightedDropFolderID == folder.id
+                isDropTarget: highlightedDropFolderID == folder.id,
+                preset: newProps.preset
             )
             newFolderSignatures[folder.id] = sig
             if existingItems.contains(.folder(folder.id)), lastFolderSignatures[folder.id] != sig {
@@ -597,7 +601,8 @@ final class LibraryCollectionViewController: UIViewController,
                 folderBadgeName: newProps.isSearching ? newProps.library.folderName(for: doc) : nil,
                 viewMode: newProps.viewMode,
                 isSelecting: newProps.isSelecting,
-                isSelected: newProps.selectedDocumentIDs.contains(doc.id)
+                isSelected: newProps.selectedDocumentIDs.contains(doc.id),
+                preset: newProps.preset
             )
             newDocumentSignatures[doc.id] = sig
             if existingItems.contains(.document(doc.id)), lastDocumentSignatures[doc.id] != sig {
@@ -626,7 +631,11 @@ final class LibraryCollectionViewController: UIViewController,
             collectionView.setCollectionViewLayout(makeLayout(for: newProps.viewMode), animated: animateLayout)
         }
 
-        if headersToggled || searchToggled || newProps.folders.count != oldProps.folders.count || newProps.documents.count != oldProps.documents.count {
+        if presetChanged {
+            parentDropZoneView.refreshColors()
+        }
+
+        if headersToggled || searchToggled || presetChanged || newProps.folders.count != oldProps.folders.count || newProps.documents.count != oldProps.documents.count {
             refreshVisibleSectionHeaders()
         }
 
@@ -657,10 +666,10 @@ final class LibraryCollectionViewController: UIViewController,
                 title = props.isSearching || props.isInsideFolder ? "Documents" : "Ungrouped"
                 count = props.documents.count
             }
+            let activePalette = props.preset.palette
             view.contentConfiguration = UIHostingConfiguration {
                 LibrarySectionHeaderView(title: title, count: count)
-                    .registryTheme(.scan)
-                    .tint(Color.scanAccent)
+                    .broTheme(BroTheme.from(palette: activePalette))
             }
             .margins(.all, 0)
             .background(Color.clear)
@@ -785,7 +794,7 @@ final class LibraryCollectionViewController: UIViewController,
         guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
         let params = UIPreviewParameters()
         params.backgroundColor = .clear
-        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: 24)
+        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: BroRadius.card)
         return UITargetedPreview(view: cell, parameters: params)
     }
 
@@ -797,7 +806,7 @@ final class LibraryCollectionViewController: UIViewController,
         guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
         let params = UIPreviewParameters()
         params.backgroundColor = .clear
-        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: 24)
+        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: BroRadius.card)
         return UITargetedPreview(view: cell, parameters: params)
     }
 
@@ -857,7 +866,7 @@ final class LibraryCollectionViewController: UIViewController,
         guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
         let params = UIDragPreviewParameters()
         params.backgroundColor = .clear
-        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: 24)
+        params.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: BroRadius.card)
         return params
     }
 
@@ -1022,7 +1031,7 @@ private final class ParentDropZoneBannerView: UIView {
     }
 
     private func setupView() {
-        layer.cornerRadius = 18
+        layer.cornerRadius = BroRadius.presetTile
         layer.cornerCurve = .continuous
         layer.borderWidth = 2
         layer.shadowColor = UIColor.black.cgColor
@@ -1098,12 +1107,15 @@ private final class ParentDropZoneBannerView: UIView {
         }
     }
 
+    func refreshColors() {
+        applyColors()
+    }
+
     private func applyColors() {
-        let accent = UIColor(named: "AccentColor") ?? .systemIndigo
-        let card = UIColor(named: "Card") ?? .secondarySystemBackground
-        let onAccent: UIColor = traitCollection.userInterfaceStyle == .dark
-            ? UIColor(red: 0.08, green: 0.07, blue: 0.22, alpha: 1)
-            : .white
+        let palette = BroActivePalette.shared.palette
+        let accent = palette.accentUIColor
+        let card = palette.cardUIColor
+        let onAccent = palette.onAccentUIColor
 
         if isHighlightedState {
             backgroundColor = accent
