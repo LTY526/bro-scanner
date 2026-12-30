@@ -382,9 +382,9 @@ struct BroFilterChipLabel: View {
             }
         }
         .foregroundStyle(foregroundColor)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: expandWidth ? .infinity : nil, minHeight: 38)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6.5)
+        .frame(maxWidth: expandWidth ? .infinity : nil)
 
         if isDisabled {
             content

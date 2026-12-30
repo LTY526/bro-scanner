@@ -309,6 +309,7 @@ struct HomeView: View {
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(edges: .bottom)
             }
         }
         .background(BroColor.paper)

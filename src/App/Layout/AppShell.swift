@@ -14,5 +14,6 @@ struct AppShell: View {
                 }
             }
         }
+        .tint(BroColor.accent)
     }
 }
