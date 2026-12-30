@@ -143,14 +143,35 @@ final class BroScannerUITests: XCTestCase {
         let app = launchApp(seeded: true)
 
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["settings.appearance.light"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["settings.appearance.dark"].exists)
-        XCTAssertTrue(app.buttons["settings.appearance.system"].exists)
+        let appearanceRow = app.buttons["settings.appearance"]
+        XCTAssertTrue(appearanceRow.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Verify Files on Disk"].exists)
         XCTAssertFalse(app.buttons["settings.verifyFiles"].exists)
 
-        app.buttons["settings.appearance.light"].tap()
-        XCTAssertTrue(app.buttons["settings.appearance.light"].isSelected)
+        appearanceRow.tap()
+
+        let lightTile = app.buttons["appearance.mode.light"]
+        let darkTile = app.buttons["appearance.mode.dark"]
+        let systemTile = app.buttons["appearance.mode.system"]
+        XCTAssertTrue(lightTile.waitForExistence(timeout: 5))
+        XCTAssertTrue(darkTile.exists)
+        XCTAssertTrue(systemTile.exists)
+        XCTAssertTrue(app.buttons["appearance.preset.indigo"].exists)
+        XCTAssertTrue(app.buttons["appearance.preset.indigo"].isSelected)
+        XCTAssertTrue(app.buttons["appearance.preset.ocean"].exists)
+        XCTAssertTrue(app.buttons["appearance.preset.evergreen"].exists)
+
+        lightTile.tap()
+        XCTAssertTrue(lightTile.isSelected)
+
+        let oceanTile = app.buttons["appearance.preset.ocean"]
+        oceanTile.tap()
+        XCTAssertTrue(oceanTile.isSelected)
+        XCTAssertFalse(app.buttons["appearance.preset.indigo"].isSelected)
+
+        // Switch back to Documents tab to ensure Home/LibraryCollectionView refreshes cleanly after live preset change
+        app.tabBars.buttons["Documents"].tap()
+        XCTAssertTrue(app.buttons["home.add"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -383,7 +404,7 @@ final class BroScannerUITests: XCTestCase {
             app.buttons["home.selectCancel"].tap()
 
             app.tabBars.buttons["Settings"].tap()
-            XCTAssertTrue(app.buttons["settings.appearance.light"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["settings.appearance"].waitForExistence(timeout: 5))
             sleep(1)
             try snap("\(mode)-settings")
         }

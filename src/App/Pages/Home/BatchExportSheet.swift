@@ -87,16 +87,16 @@ struct BatchExportSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: EditorialLayoutMetrics.sectionSpacing) {
+                VStack(spacing: BroLayoutMetrics.sectionSpacing) {
                     defaultsSection
                     documentsSection
                 }
-                .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
                 .padding(.top, 10)
                 .padding(.bottom, 108)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.scanPaper)
+            .background(BroColor.paper)
             .navigationTitle("Batch Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -115,21 +115,21 @@ struct BatchExportSheet: View {
                 if isExporting {
                     ZStack {
                         Color.black.opacity(0.24).ignoresSafeArea()
-                        VStack(spacing: 12) {
+                        VStack(spacing: BroSpacing.md) {
                             ProgressView()
-                                .tint(Color.scanAccent)
+                                .tint(BroColor.accent)
                             Text(exportProgress?.statusLabel ?? "Preparing export…")
                                 .font(.subheadline.weight(.semibold))
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 240)
                         }
-                        .padding(24)
-                        .background(Color.scanCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .padding(BroSpacing.xxl)
+                        .background(BroColor.card, in: RoundedRectangle(cornerRadius: BroRadius.card, style: .continuous))
                     }
                 }
             }
         }
-        .tint(Color.scanAccent)
+        .tint(BroColor.accent)
         .interactiveDismissDisabled(isExporting)
         .sheet(item: $sharePayload, onDismiss: handleShareDismissed) { payload in
             ActivityShareSheet(urls: payload.urls) { completed in
@@ -164,7 +164,7 @@ struct BatchExportSheet: View {
             }
         }()
 
-        return EditorialCardContainer(
+        return BroCardContainer(
             title: "Export Defaults",
             trailing: summarySubtitle,
             footer: footerText
@@ -225,44 +225,32 @@ struct BatchExportSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(12)
-                    .editorialInsetSubCard(highlighted: false)
+                    .padding(BroSpacing.md)
+                    .broInsetSubCard(highlighted: false)
                 }
             }
         }
     }
 
     private var documentsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Documents")
-                    .font(.caption.weight(.bold))
-                    .tracking(0.8)
-                    .textCase(.uppercase)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: BroSpacing.sm) {
+            BroSectionHeader("Documents") {
+                HStack(spacing: BroSpacing.sm) {
+                    BroStatusPill("\(request.items.count)", tint: BroColor.accent)
 
-                Text("\(request.items.count)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.scanAccent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.scanAccent.opacity(0.12), in: Capsule())
-
-                Spacer()
-
-                if hasOverrides {
-                    Button("Reset \(overrideCount == 1 ? "Override" : "\(overrideCount) Overrides")") {
-                        AppHaptics.selection()
-                        overrides.removeAll()
+                    if hasOverrides {
+                        Button("Reset \(overrideCount == 1 ? "Override" : "\(overrideCount) Overrides")") {
+                            AppHaptics.selection()
+                            overrides.removeAll()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BroColor.accent)
+                        .accessibilityIdentifier("batchExport.resetOverrides")
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.scanAccent)
-                    .accessibilityIdentifier("batchExport.resetOverrides")
                 }
             }
-            .padding(.horizontal, EditorialLayoutMetrics.headerHorizontalInset)
 
-            VStack(spacing: 8) {
+            VStack(spacing: BroSpacing.sm) {
                 ForEach(request.items) { item in
                     let doc = item.document
                     let docOverride = overrides[doc.id]
@@ -300,13 +288,13 @@ struct BatchExportSheet: View {
                     )
                 }
             }
-            .padding(EditorialLayoutMetrics.outerCardPadding)
-            .registrySurface()
+            .padding(BroLayoutMetrics.outerCardPadding)
+            .broSurface()
 
             Text("Tap any document’s format or quality pill to override the default for that document.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, EditorialLayoutMetrics.headerHorizontalInset)
+                .padding(.horizontal, BroLayoutMetrics.headerHorizontalInset)
         }
     }
 
@@ -323,22 +311,18 @@ struct BatchExportSheet: View {
             }
         }()
 
-        return VStack(spacing: 0) {
-            Divider()
+        return BroStickyFooterBar {
             Button {
                 startExport()
             } label: {
                 Label(buttonTitle, systemImage: deliveryMode == .zipArchive ? "archivebox.fill" : "square.and.arrow.up")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.registry)
+            .buttonStyle(.bro)
             .controlSize(.large)
             .disabled(request.items.isEmpty || isExporting)
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-            .padding(.vertical, 10)
             .accessibilityIdentifier("batchExport.confirm")
         }
-        .background(.ultraThinMaterial)
     }
 
     private func updateOverride(for documentID: UUID, mutate: (inout BatchExportDocumentOverride) -> Void) {
@@ -466,7 +450,7 @@ private struct BatchExportDocumentRow: View {
                 relativePath: doc.coverPage?.renderedRelativePath,
                 fileStore: fileStore,
                 refreshToken: filesystemRevision ^ doc.revision,
-                cornerRadius: 10
+                cornerRadius: BroRadius.innerMin
             )
             .frame(width: 46, height: 46)
 
@@ -480,11 +464,11 @@ private struct BatchExportDocumentRow: View {
                     if missingSourceCount > 0 {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BroColor.statusWarning)
                             .accessibilityLabel("Missing source page")
                     }
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: BroSpacing.xs)
 
                     Text(doc.pageCountLabel)
                         .font(.caption2.weight(.medium))
@@ -492,11 +476,11 @@ private struct BatchExportDocumentRow: View {
                         .fixedSize()
                 }
 
-                HStack(spacing: 6) {
-                    if let folderName = item.folderName {
-                        FolderLocationPill(name: folderName)
-                    }
+                if let folderName = item.folderName {
+                    FolderLocationPill(name: folderName)
+                }
 
+                HStack(spacing: BroSpacing.sm) {
                     Menu {
                         Button {
                             onSelectFormat(nil)
@@ -522,9 +506,10 @@ private struct BatchExportDocumentRow: View {
                             }
                         }
                     } label: {
-                        OverridePillLabel(
-                            text: resolvedFormat.displayName,
-                            isOverridden: isFormatOverridden
+                        BroFilterChipLabel(
+                            title: resolvedFormat.displayName,
+                            trailingSystemImage: "chevron.up.chevron.down",
+                            isSelected: isFormatOverridden
                         )
                     }
                     .accessibilityIdentifier("batchExport.docFormat.\(doc.id.uuidString)")
@@ -554,9 +539,10 @@ private struct BatchExportDocumentRow: View {
                             }
                         }
                     } label: {
-                        OverridePillLabel(
-                            text: resolvedQuality.displayName,
-                            isOverridden: isQualityOverridden
+                        BroFilterChipLabel(
+                            title: resolvedQuality.displayName,
+                            trailingSystemImage: "chevron.up.chevron.down",
+                            isSelected: isQualityOverridden
                         )
                     }
                     .accessibilityIdentifier("batchExport.docQuality.\(doc.id.uuidString)")
@@ -566,30 +552,8 @@ private struct BatchExportDocumentRow: View {
             }
         }
         .padding(10)
-        .editorialInsetSubCard(highlighted: isOverridden)
+        .broInsetSubCard(highlighted: isOverridden)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("batchExport.docRow.\(doc.id.uuidString)")
-    }
-}
-
-private struct OverridePillLabel: View {
-    let text: String
-    let isOverridden: Bool
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Text(text)
-                .font(.caption2.weight(.bold))
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 8, weight: .bold))
-        }
-        .foregroundStyle(isOverridden ? Color.scanOnAccent : Color.scanAccent)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(
-            isOverridden ? Color.scanAccent : Color.scanAccent.opacity(0.13),
-            in: Capsule()
-        )
-        .fixedSize()
     }
 }

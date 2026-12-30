@@ -9,39 +9,34 @@ struct SettingsView: View {
 
         List {
             Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Appearance")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-
-                    HStack(spacing: 10) {
-                        ForEach(AppearanceMode.allCases) { mode in
-                            AppearanceModeTile(
-                                mode: mode,
-                                isSelected: appearance.mode == mode
-                            ) {
-                                guard appearance.mode != mode else { return }
-                                AppHaptics.selection()
-                                appearance.mode = mode
-                            }
+                NavigationLink {
+                    AppearanceView()
+                } label: {
+                    LabeledContent("Appearance") {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(appearance.preset.accentColor)
+                                .frame(width: 10, height: 10)
+                                .accessibilityHidden(true)
+                            Text("\(appearance.preset.displayName) · \(appearance.mode.displayName)")
                         }
                     }
                 }
-                .padding(.vertical, 6)
+                .accessibilityIdentifier("settings.appearance")
             } footer: {
-                Text("Switch between Light, Dark, or match your iPhone’s system appearance.")
+                Text("Customize color theme and Light, Dark, or System appearance.")
             }
-            .listRowBackground(Color.scanCard)
+            .listRowBackground(BroColor.card)
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        Image(systemName: "folder.fill")
-                            .font(.title3)
-                            .foregroundStyle(Color.scanAccent)
-                            .frame(width: 36, height: 36)
-                            .background(Color.scanAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .accessibilityHidden(true)
+                        BroIconBadge(
+                            systemName: "folder.fill",
+                            size: 36,
+                            iconFont: .body.weight(.semibold),
+                            idleBackground: BroColor.paper
+                        )
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Files Storage")
@@ -69,24 +64,24 @@ struct SettingsView: View {
 
                     if summary.missingConversionCount > 0 {
                         Divider()
-                        HStack(spacing: 8) {
+                        HStack(spacing: BroSpacing.sm) {
                             Label(
                                 "\(summary.missingConversionCount) converted format\(summary.missingConversionCount == 1 ? "" : "s") missing in Files",
                                 systemImage: "exclamationmark.triangle.fill"
                             )
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BroColor.statusWarning)
                             Spacer()
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, BroSpacing.xs)
             } header: {
-                Text("Storage")
+                BroSectionHeader("Storage", horizontalInset: 0)
             } footer: {
                 Text("Documents and converted files stay in sync with Files automatically. If a file is removed in Files, you can restore it from the document screen.")
             }
-            .listRowBackground(Color.scanCard)
+            .listRowBackground(BroColor.card)
 
             Section {
                 Text(AppVersionInfo.formattedFooter())
@@ -102,8 +97,8 @@ struct SettingsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.scanPaper)
-        .tint(Color.scanAccent)
+        .background(BroColor.paper)
+        .tint(BroColor.accent)
         .navigationTitle("Settings")
     }
 
@@ -120,48 +115,6 @@ struct SettingsView: View {
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(.primary)
         }
-    }
-}
-
-private struct AppearanceModeTile: View {
-    let mode: AppearanceMode
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: mode.systemImage)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(isSelected ? Color.scanAccent : .secondary)
-                    .frame(height: 24)
-                Text(mode.displayName)
-                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 8)
-            .background(
-                isSelected ? Color.scanAccent.opacity(0.12) : Color.scanPaper,
-                in: shape
-            )
-            .overlay {
-                shape.stroke(
-                    isSelected ? Color.scanAccent : Color.primary.opacity(0.08),
-                    lineWidth: isSelected ? 2 : 1
-                )
-            }
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(mode.displayName)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("settings.appearance.\(mode.rawValue)")
     }
 }
 

@@ -41,100 +41,110 @@ struct DocumentEditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            EditorialSheetHeader(
-                title: "Edit Document",
-                confirmTitle: isSaving ? "Saving…" : "Save",
-                confirmEnabled: !draftPages.isEmpty && !isSaving,
-                onCancel: { dismiss() },
-                onConfirm: { saveChanges() }
-            )
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-            .padding(.top, 12)
+        NavigationStack {
+            VStack(spacing: 14) {
+                ZStack {
+                    Color.clear
+                        .broSurface()
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.scanCard)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    switch previewState {
+                    case .loaded(let previewImage):
+                        GeometryReader { geo in
+                            let imageRect = fittedRect(for: previewImage.size, in: geo.size.insetBy(16))
+                            ZStack {
+                                Image(uiImage: previewImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: imageRect.width, height: imageRect.height)
+                                    .position(x: imageRect.midX, y: imageRect.midY)
 
-                switch previewState {
-                case .loaded(let previewImage):
-                    GeometryReader { geo in
-                        let imageRect = fittedRect(for: previewImage.size, in: geo.size.insetBy(16))
-                        ZStack {
-                            Image(uiImage: previewImage)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: imageRect.width, height: imageRect.height)
-                                .position(x: imageRect.midX, y: imageRect.midY)
-
-                            if isCropping, let page = activePage {
-                                CropOverlayView(
-                                    imageRect: imageRect,
-                                    cropRect: Binding(
-                                        get: { page.edit.cropRect ?? .full },
-                                        set: { newRect in
-                                            guard draftPages.indices.contains(selectedPageIndex) else { return }
-                                            draftPages[selectedPageIndex].edit.cropRect = newRect.isFull ? nil : newRect.clamped()
-                                        }
+                                if isCropping, let page = activePage {
+                                    CropOverlayView(
+                                        imageRect: imageRect,
+                                        cropRect: Binding(
+                                            get: { page.edit.cropRect ?? .full },
+                                            set: { newRect in
+                                                guard draftPages.indices.contains(selectedPageIndex) else { return }
+                                                draftPages[selectedPageIndex].edit.cropRect = newRect.isFull ? nil : newRect.clamped()
+                                            }
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
-                    }
 
-                case .missingSource:
-                    VStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.orange)
-                        Text("Source page missing in Files")
-                            .font(.subheadline.weight(.semibold))
-                        Text("This page’s file was removed from Files and can’t be edited.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 240)
-                        if draftPages.count > 1 {
-                            Button("Remove Page", role: .destructive) {
-                                deleteSelectedPage()
+                    case .missingSource:
+                        VStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.largeTitle)
+                                .foregroundStyle(BroColor.statusWarning)
+                            Text("Source page missing in Files")
+                                .font(.subheadline.weight(.semibold))
+                            Text("This page’s file was removed from Files and can’t be edited.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 240)
+                            if draftPages.count > 1 {
+                                Button("Remove Page", role: .destructive) {
+                                    deleteSelectedPage()
+                                }
+                                .buttonStyle(.broOutline)
+                                .controlSize(.regular)
+                                .padding(.top, BroSpacing.xs)
                             }
-                            .buttonStyle(.registryOutline)
-                            .controlSize(.small)
-                            .padding(.top, 4)
                         }
-                    }
-                    .padding(20)
-                    .accessibilityIdentifier("editor.missingSource")
+                        .padding(BroSpacing.xl)
+                        .accessibilityIdentifier("editor.missingSource")
 
-                case .loading:
-                    VStack(spacing: 8) {
-                        ProgressView()
-                            .tint(Color.scanAccent)
-                        Text("Loading page…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    case .loading:
+                        VStack(spacing: BroSpacing.sm) {
+                            ProgressView()
+                                .tint(BroColor.accent)
+                            Text("Loading page…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
+                .padding(.top, BroSpacing.sm)
 
-            if !draftPages.isEmpty {
-                pageStrip
-            }
+                if !draftPages.isEmpty {
+                    pageStrip
+                }
 
-            if let page = activePage {
-                controlsCard(for: page)
-                    .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-                    .padding(.bottom, 12)
+                if let page = activePage {
+                    controlsCard(for: page)
+                        .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
+                        .padding(.bottom, BroSpacing.md)
+                }
+            }
+            .background(BroColor.paper.ignoresSafeArea())
+            .navigationTitle("Edit Document")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    let confirmEnabled = !draftPages.isEmpty && !isSaving
+                    Button {
+                        saveChanges()
+                    } label: {
+                        Text(isSaving ? "Saving…" : "Save")
+                            .foregroundStyle(confirmEnabled ? BroColor.onAccent : Color.secondary)
+                    }
+                    .broConfirmToolbarStyle(enabled: confirmEnabled)
+                    .disabled(!confirmEnabled)
+                }
             }
         }
-        .background(Color.scanPaper.ignoresSafeArea())
-        .tint(Color.scanAccent)
+        .tint(BroColor.accent)
         .task(id: previewTaskID) {
             await renderActivePreview()
         }
@@ -185,27 +195,28 @@ struct DocumentEditorView: View {
                                 relativePath: page.renderedRelativePath,
                                 fileStore: library.fileStore,
                                 refreshToken: library.filesystemRevision ^ document.revision,
-                                cornerRadius: 10
+                                cornerRadius: BroRadius.innerMin
                             )
                             .frame(width: 48, height: 62)
 
                             Text("\(index + 1)")
-                                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
+                                .font(BroTypography.pillLabel)
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? BroColor.onAccent : .white)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
-                                .background(isSelected ? Color.scanAccent : .black.opacity(0.65), in: Capsule())
+                                .background(isSelected ? BroColor.accent : .black.opacity(0.65), in: Capsule())
                                 .padding(3)
                         }
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(isSelected ? Color.scanAccent : .clear, lineWidth: 2.5)
+                            RoundedRectangle(cornerRadius: BroRadius.innerMin, style: .continuous)
+                                .stroke(isSelected ? BroColor.accent : .clear, lineWidth: 2.5)
                         )
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+            .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
         }
         .frame(height: 68)
     }
@@ -216,40 +227,26 @@ struct DocumentEditorView: View {
             return false
         }()
 
-        return VStack(spacing: 12) {
+        return VStack(spacing: BroSpacing.md) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: BroSpacing.sm) {
                     ForEach(PageFilter.allCases) { filter in
-                        let selected = page.edit.filter == filter
-                        Button {
+                        BroFilterChip(
+                            title: filter.displayName,
+                            systemImage: filter.systemImage,
+                            isSelected: page.edit.filter == filter,
+                            isDisabled: !canEditPage
+                        ) {
                             AppHaptics.selection()
                             draftPages[selectedPageIndex].edit.filter = filter
-                        } label: {
-                            Label(filter.displayName, systemImage: filter.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? Color.scanOnAccent : .primary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    selected ? Color.scanAccent : Color.scanPaper,
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule().stroke(
-                                        selected ? Color.scanAccent : Color.primary.opacity(0.08),
-                                        lineWidth: 1
-                                    )
-                                )
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!canEditPage)
                     }
                 }
             }
 
             Divider()
 
-            HStack(spacing: 8) {
+            HStack(spacing: BroSpacing.sm) {
                 editorActionButton(title: "Rotate L", systemImage: "rotate.left") {
                     AppHaptics.selection()
                     draftPages[selectedPageIndex].edit.rotationSteps -= 1
@@ -302,7 +299,7 @@ struct DocumentEditorView: View {
                             deleteSelectedPage()
                         }
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: BroSpacing.xs) {
                             Image(systemName: "rectangle.stack")
                                 .font(.body.weight(.semibold))
                             Text("Pages")
@@ -310,8 +307,8 @@ struct DocumentEditorView: View {
                         }
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.scanPaper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.vertical, BroSpacing.sm)
+                        .background(BroColor.paper, in: RoundedRectangle(cornerRadius: BroRadius.inner, style: .continuous))
                     }
                 }
 
@@ -329,8 +326,8 @@ struct DocumentEditorView: View {
                 }
             }
         }
-        .padding(12)
-        .registrySurface()
+        .padding(BroLayoutMetrics.outerCardPadding)
+        .broSurface()
     }
 
     private func editorActionButton(
@@ -340,7 +337,7 @@ struct DocumentEditorView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            VStack(spacing: BroSpacing.xs) {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
                 Text(title)
@@ -348,12 +345,12 @@ struct DocumentEditorView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(highlighted ? Color.scanOnAccent : .primary)
+            .foregroundStyle(highlighted ? BroColor.onAccent : .primary)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            .padding(.vertical, BroSpacing.sm)
             .background(
-                highlighted ? Color.scanAccent : Color.scanPaper,
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                highlighted ? BroColor.accent : BroColor.paper,
+                in: RoundedRectangle(cornerRadius: BroRadius.inner, style: .continuous)
             )
         }
         .buttonStyle(.plain)
@@ -538,7 +535,7 @@ private struct CropOverlayView: View {
             .fill(.black.opacity(0.42), style: FillStyle(eoFill: true))
 
             Rectangle()
-                .stroke(Color.scanHeroHighlight, lineWidth: 2)
+                .stroke(BroColor.heroHighlight, lineWidth: BroBorder.emphasized)
                 .frame(width: rect.width, height: rect.height)
                 .position(x: rect.midX, y: rect.midY)
 
@@ -559,8 +556,8 @@ private struct CropOverlayView: View {
 
     private func handle(at point: CGPoint, onDrag: @escaping (Double, Double) -> Void) -> some View {
         Circle()
-            .fill(Color.scanHeroHighlight)
-            .overlay(Circle().stroke(Color.scanHeroSurface, lineWidth: 2))
+            .fill(BroColor.heroHighlight)
+            .overlay(Circle().stroke(BroColor.heroSurface, lineWidth: BroBorder.emphasized))
             .frame(width: 22, height: 22)
             .frame(width: 44, height: 44)
             .contentShape(Circle())

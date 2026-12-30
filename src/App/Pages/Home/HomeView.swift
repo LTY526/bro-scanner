@@ -36,6 +36,7 @@ private struct MoveDocumentsRequest: Identifiable {
 struct HomeView: View {
     let folderID: UUID?
 
+    @Environment(AppearanceStore.self) private var appearance
     @Environment(DocumentLibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
 
@@ -199,7 +200,7 @@ struct HomeView: View {
                         searchScopePicker
                     }
                 }
-                .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
                 .padding(.top, 8)
                 .padding(.bottom, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -212,11 +213,11 @@ struct HomeView: View {
                             summary: summary,
                             folderCount: isInsideFolder ? 0 : rootFolderCount
                         )
-                        emptyStateCard
+                        emptyStateView
                     }
-                    .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
+                    .padding(.horizontal, BroLayoutMetrics.screenHorizontalPadding)
                     .padding(.top, 8)
-                    .padding(.bottom, EditorialLayoutMetrics.tabBarScrollClearance)
+                    .padding(.bottom, BroLayoutMetrics.tabBarScrollClearance)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .refreshable {
@@ -244,6 +245,7 @@ struct HomeView: View {
                     selectedFolderIDs: selectedFolderIDs,
                     selectedDocumentIDs: selectedDocumentIDs,
                     filesystemRevision: library.filesystemRevision,
+                    preset: appearance.preset,
                     onChangeViewMode: { mode in
                         viewMode = mode
                     },
@@ -309,8 +311,8 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color.scanPaper)
-        .tint(Color.scanAccent)
+        .background(BroColor.paper)
+        .tint(BroColor.accent)
         .navigationTitle(navigationBarTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isSelecting)
@@ -342,14 +344,14 @@ struct HomeView: View {
             if isImporting {
                 ZStack {
                     Color.black.opacity(0.22).ignoresSafeArea()
-                    VStack(spacing: 12) {
+                    VStack(spacing: BroSpacing.md) {
                         ProgressView()
-                            .tint(Color.scanAccent)
+                            .tint(BroColor.accent)
                         Text("Saving document…")
                             .font(.subheadline.weight(.semibold))
                     }
-                    .padding(24)
-                    .background(Color.scanCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(BroSpacing.xxl)
+                    .background(BroColor.card, in: RoundedRectangle(cornerRadius: BroRadius.card, style: .continuous))
                 }
             }
         }
@@ -379,10 +381,9 @@ struct HomeView: View {
             } else {
                 if !isInsideFolder {
                     ToolbarItem(placement: .topBarLeading) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: BroSpacing.sm) {
                             Image(systemName: "doc.viewfinder.fill")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(Color.scanAccent, Color.scanAccent.opacity(0.45))
+                                .foregroundStyle(BroColor.accent)
                                 .accessibilityHidden(true)
                             Text("bro-scanner")
                                 .font(.title2.bold())
@@ -800,12 +801,12 @@ struct HomeView: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, BroSpacing.md)
         .padding(.vertical, 10)
-        .background(Color.scanCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(BroColor.card, in: RoundedRectangle(cornerRadius: BroRadius.tile, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isSearchFocused ? Color.scanAccent : Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: BroRadius.tile, style: .continuous)
+                .stroke(isSearchFocused ? BroColor.accent : BroColor.border, lineWidth: BroBorder.standard)
         )
     }
 
@@ -824,76 +825,48 @@ struct HomeView: View {
         let canMove = !selectedDocumentIDs.isEmpty && selectedFolderIDs.isEmpty
         let canDelete = totalSelectedCount > 0
 
-        return HStack(spacing: 10) {
-            Button {
-                batchExportRequest = BatchExportRequest(items: exportItems)
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(canExport ? Color.scanOnAccent : Color.secondary)
-                    .background(
-                        canExport ? Color.scanAccent : Color.primary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(!canExport)
-            .accessibilityIdentifier("home.selectionExport")
+        return BroStickyFooterBar {
+            HStack(spacing: BroSpacing.sm) {
+                Button {
+                    batchExportRequest = BatchExportRequest(items: exportItems)
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bro)
+                .controlSize(.regular)
+                .disabled(!canExport)
+                .accessibilityIdentifier("home.selectionExport")
 
-            Button {
-                let selectedDocs = displayedDocuments.filter { selectedDocumentIDs.contains($0.id) }
-                let distinctFolderIDs = Set(selectedDocs.map(\.folderID))
-                let commonFolderID = distinctFolderIDs.count == 1 ? (distinctFolderIDs.first ?? nil) : nil
-                moveRequest = MoveDocumentsRequest(
-                    documentIDs: selectedDocumentIDs,
-                    currentFolderID: commonFolderID,
-                    showsCurrentCheckmark: distinctFolderIDs.count == 1
-                )
-            } label: {
-                Label("Move", systemImage: "folder")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(canMove ? Color.scanAccent : Color.secondary)
-                    .background(
-                        canMove ? Color.scanAccent.opacity(0.14) : Color.primary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                Button {
+                    let selectedDocs = displayedDocuments.filter { selectedDocumentIDs.contains($0.id) }
+                    let distinctFolderIDs = Set(selectedDocs.map(\.folderID))
+                    let commonFolderID = distinctFolderIDs.count == 1 ? (distinctFolderIDs.first ?? nil) : nil
+                    moveRequest = MoveDocumentsRequest(
+                        documentIDs: selectedDocumentIDs,
+                        currentFolderID: commonFolderID,
+                        showsCurrentCheckmark: distinctFolderIDs.count == 1
                     )
-            }
-            .buttonStyle(.plain)
-            .disabled(!canMove)
-            .accessibilityIdentifier("home.selectionMove")
+                } label: {
+                    Label("Move", systemImage: "folder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.broSecondary)
+                .controlSize(.regular)
+                .disabled(!canMove)
+                .accessibilityIdentifier("home.selectionMove")
 
-            Button(role: .destructive) {
-                confirmingBatchDelete = true
-            } label: {
-                Label("Delete", systemImage: "trash")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(canDelete ? Color.red : Color.secondary)
-                    .background(
-                        canDelete ? Color.red.opacity(0.14) : Color.primary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+                Button(role: .destructive) {
+                    confirmingBatchDelete = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.broSecondary)
+                .controlSize(.regular)
+                .disabled(!canDelete)
+                .accessibilityIdentifier("home.selectionDelete")
             }
-            .buttonStyle(.plain)
-            .disabled(!canDelete)
-            .accessibilityIdentifier("home.selectionDelete")
-        }
-        .padding(.horizontal, EditorialLayoutMetrics.screenHorizontalPadding)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Divider()
         }
     }
 
@@ -932,48 +905,36 @@ struct HomeView: View {
         #endif
     }
 
-    private var emptyStateCard: some View {
-        VStack(spacing: 14) {
-            Image(systemName: isInsideFolder ? "folder" : "doc.viewfinder")
-                .font(.system(size: 36, weight: .medium))
-                .foregroundStyle(Color.scanAccent)
-                .frame(width: 78, height: 78)
-                .background(Color.scanAccent.opacity(0.10), in: Circle())
-                .accessibilityHidden(true)
-
-            Text(isInsideFolder ? "This folder is empty" : "No documents yet")
-                .font(.title3.bold())
-
+    private var emptyStateView: some View {
+        ContentUnavailableView {
+            Label(
+                isInsideFolder ? "This folder is empty" : "No documents yet",
+                systemImage: isInsideFolder ? "folder" : "doc.viewfinder"
+            )
+        } description: {
             Text(
                 isInsideFolder
                     ? "Scan or import documents here, or drag documents from Documents into this folder."
                     : "Scan paper documents or import photos and files, edit pages, and export as JPEG or PDF saved directly in Files."
             )
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: 290)
-
+        } actions: {
             Menu {
                 captureMenuItems
             } label: {
                 Label("Add Document", systemImage: "plus")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(RegistryTheme.scan.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(
-                        Color.scanAccent,
-                        in: RoundedRectangle(cornerRadius: RegistryTheme.scan.metrics.controlRadius, style: .continuous)
+                    .foregroundStyle(BroColor.onAccent)
+                    .padding(.horizontal, BroSpacing.xl)
+                    .padding(.vertical, BroSpacing.md)
+                    .frame(minHeight: BroLayoutMetrics.minimumHitSize)
+                    .glassEffect(
+                        .regular.tint(BroColor.glassTint(BroColor.accent)).interactive(),
+                        in: .capsule
                     )
             }
-            .padding(.top, 6)
             .accessibilityIdentifier("home.emptyAdd")
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .padding(.horizontal, 18)
-        .registrySurface()
+        .padding(.top, BroSpacing.xxl)
     }
 
     private var captureFloatingMenu: some View {
@@ -982,10 +943,13 @@ struct HomeView: View {
         } label: {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(RegistryTheme.scan.onAccent)
-                .frame(width: 56, height: 56)
+                .foregroundStyle(BroColor.onAccent)
+                .frame(width: BroLayoutMetrics.fabSize, height: BroLayoutMetrics.fabSize)
                 .contentShape(Circle())
-                .glassEffect(.regular.tint(Color.scanAccent).interactive(), in: .circle)
+                .glassEffect(
+                    .regular.tint(BroColor.glassTint(BroColor.accent)).interactive(),
+                    in: .circle
+                )
         }
         .accessibilityLabel("Add document")
         .accessibilityIdentifier("home.add")
