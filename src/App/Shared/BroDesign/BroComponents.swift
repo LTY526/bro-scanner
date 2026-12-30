@@ -178,6 +178,7 @@ struct BroCardContainer<Content: View>: View {
     let trailing: String?
     let trailingColor: Color?
     let footer: String?
+    let headerInset: CGFloat
     private let content: Content
 
     init(
@@ -185,18 +186,20 @@ struct BroCardContainer<Content: View>: View {
         trailing: String? = nil,
         trailingColor: Color? = nil,
         footer: String? = nil,
+        headerInset: CGFloat = 0,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.trailing = trailing
         self.trailingColor = trailingColor
         self.footer = footer
+        self.headerInset = headerInset
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            BroSectionHeader(title) {
+            BroSectionHeader(title, horizontalInset: headerInset) {
                 if let trailing, !trailing.isEmpty {
                     Text(trailing)
                         .font(BroTypography.chipLabel)
@@ -211,7 +214,7 @@ struct BroCardContainer<Content: View>: View {
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, BroLayoutMetrics.headerHorizontalInset)
+                    .padding(.horizontal, headerInset)
                     .padding(.top, 2)
             }
         }
