@@ -1,0 +1,35 @@
+# Error-only safety and correctness rules for bro-scanner production code.
+# Formatting and stylistic preferences are intentionally omitted.
+included:
+  - src
+
+excluded:
+  - tests
+  - src/App/Shared/BroDesign
+  - .build
+  - bro-scanner.xcodeproj
+
+only_rules:
+  - force_cast
+  - force_try
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - discarded_notification_center_observer
+  - unowned_variable_capture
+  - duplicate_imports
+  - unused_optional_binding
+
+force_cast: error
+force_try: error
+force_unwrapping:
+  severity: error
+implicitly_unwrapped_optional:
+  severity: error
+discarded_notification_center_observer:
+  severity: error
+unowned_variable_capture:
+  severity: error
+duplicate_imports:
+  severity: error
+unused_optional_binding:
+  severity: error

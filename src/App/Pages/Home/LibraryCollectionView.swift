@@ -99,8 +99,8 @@ final class LibraryCollectionViewController: UIViewController,
     private var props: LibraryCollectionView
     private var currentViewMode: LibraryViewMode
     private var highlightedDropFolderID: UUID?
-    private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<LibraryBrowserSection, LibraryBrowserItem>!
+    private var collectionView: UICollectionView?
+    private var dataSource: UICollectionViewDiffableDataSource<LibraryBrowserSection, LibraryBrowserItem>?
     private var folderByID: [UUID: DocumentFolder] = [:]
     private var documentByID: [UUID: ScannedDocument] = [:]
     private var hasAppliedInitialSnapshot = false
@@ -468,7 +468,9 @@ final class LibraryCollectionViewController: UIViewController,
             .background(Color.clear)
         }
 
-        dataSource = UICollectionViewDiffableDataSource<LibraryBrowserSection, LibraryBrowserItem>(
+        guard let collectionView else { return }
+
+        let dataSource = UICollectionViewDiffableDataSource<LibraryBrowserSection, LibraryBrowserItem>(
             collectionView: collectionView
         ) { collectionView, indexPath, item in
             switch item {
@@ -500,6 +502,7 @@ final class LibraryCollectionViewController: UIViewController,
                 for: indexPath
             )
         }
+        self.dataSource = dataSource
     }
 
     func apply(props newProps: LibraryCollectionView) {
@@ -520,7 +523,7 @@ final class LibraryCollectionViewController: UIViewController,
             uniquingKeysWith: { first, _ in first }
         )
 
-        guard isViewLoaded, dataSource != nil else { return }
+        guard isViewLoaded, let collectionView, let dataSource else { return }
 
         collectionView.dragInteractionEnabled = !newProps.isSearching
         if !newProps.isInsideFolder || newProps.isSearching {
@@ -643,6 +646,7 @@ final class LibraryCollectionViewController: UIViewController,
     }
 
     private func refreshVisibleSectionHeaders() {
+        guard let collectionView, let dataSource else { return }
         let headerIndices = collectionView.indexPathsForVisibleSupplementaryElements(
             ofKind: UICollectionView.elementKindSectionHeader
         )
@@ -681,6 +685,7 @@ final class LibraryCollectionViewController: UIViewController,
         let oldID = highlightedDropFolderID
         highlightedDropFolderID = folderID
 
+        guard let dataSource else { return }
         var snapshot = dataSource.snapshot()
         var itemsToReconfigure: [LibraryBrowserItem] = []
         if let oldID, snapshot.indexOfItem(.folder(oldID)) != nil {
@@ -701,7 +706,7 @@ final class LibraryCollectionViewController: UIViewController,
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: false)
-        guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
+        guard let item = dataSource?.itemIdentifier(for: indexPath) else { return }
 
         switch item {
         case .header:
@@ -730,7 +735,7 @@ final class LibraryCollectionViewController: UIViewController,
     ) -> UIContextMenuConfiguration? {
         guard !props.isSelecting,
               let indexPath = indexPaths.first,
-              let item = dataSource.itemIdentifier(for: indexPath) else {
+              let item = dataSource?.itemIdentifier(for: indexPath) else {
             return nil
         }
 
@@ -824,7 +829,7 @@ final class LibraryCollectionViewController: UIViewController,
         at indexPath: IndexPath
     ) -> [UIDragItem] {
         guard !props.isSearching,
-              case .document(let docID) = dataSource.itemIdentifier(for: indexPath) else {
+              case .document(let docID) = dataSource?.itemIdentifier(for: indexPath) else {
             return []
         }
 
@@ -848,7 +853,7 @@ final class LibraryCollectionViewController: UIViewController,
         point: CGPoint
     ) -> [UIDragItem] {
         guard !props.isSearching,
-              case .document(let docID) = dataSource.itemIdentifier(for: indexPath) else {
+              case .document(let docID) = dataSource?.itemIdentifier(for: indexPath) else {
             return []
         }
 
@@ -959,7 +964,7 @@ final class LibraryCollectionViewController: UIViewController,
         }
 
         guard let destinationIndexPath,
-              case .folder(let folderID) = dataSource.itemIdentifier(for: destinationIndexPath) else {
+              case .folder(let folderID) = dataSource?.itemIdentifier(for: destinationIndexPath) else {
             setHighlightedDropFolder(nil)
             return UICollectionViewDropProposal(operation: .cancel)
         }
@@ -989,7 +994,7 @@ final class LibraryCollectionViewController: UIViewController,
         setHighlightedDropFolder(nil)
 
         guard let destinationIndexPath = coordinator.destinationIndexPath,
-              case .folder(let folderID) = dataSource.itemIdentifier(for: destinationIndexPath) else {
+              case .folder(let folderID) = dataSource?.itemIdentifier(for: destinationIndexPath) else {
             return
         }
 
