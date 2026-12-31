@@ -1,6 +1,6 @@
 # Design principles
 
-Last reviewed: 2026-12-29
+Last reviewed: 2026-12-31
 
 ## Conflict priority
 
@@ -46,5 +46,5 @@ If two principles in the same tier conflict, or a proposed change requires break
 - **Tradeoff:** Prefer Apple's native iOS 26 frameworks (`SwiftUI`, `VisionKit`, `PDFKit`, `QuickLook`, `Compression`, `zlib`)—bridging UIKit where SwiftUI lacks native fidelity and converging on shared Bro Apps design primitives and unified format registries—over third-party runtime dependencies or scattered screen/format forks.
 - **Why:** System frameworks keep sideloaded builds lean and resilient, targeted UIKit bridges (`UICollectionView` + `UIHostingConfiguration`) unlock native gestures like two-finger drag flocking, unified registries (`DocumentFormatHandler` / `DocumentFormatRegistry`) eliminate format duplication, and aligning UI primitives with `bro-finance` (and `bro-watch-ios`) builds cross-app visual consistency.
 - **Except when:** Native Apple APIs lack a required capability entirely (justifying a vetted minimal dependency), or stock iOS controls are too oversized or rigid for dense workflows (justifying a reusable shared Bro Apps primitive rather than a one-off fork).
-- **Anti-example:** Pulling in a third-party SPM library for ZIP archiving or PDF merging when `Compression`/`zlib`/`PDFKit` already covers it, duplicating `switch format` branches across import/convert/batch-export instead of implementing `DocumentFormatHandler`, or inventing screen-specific card/surface styles that diverge further from the Bro Apps visual system.
+- **Anti-example:** Pulling in a third-party SPM library for ZIP archiving or PDF merging when `Compression`/`zlib`/`PDFKit` already covers it, duplicating `switch format` branches across import/convert/batch-export instead of implementing `DocumentFormatHandler`, inventing screen-specific card/surface styles that diverge further from the Bro Apps visual system, or enabling `.tabBarMinimizeBehavior(.onScrollDown)` on a `TabView` hosting a bottom-right floating `+` FAB (iOS 26 exposes no public collapse animation progress, causing hardware `hitTest` lag and desync).
 - **Status:** active

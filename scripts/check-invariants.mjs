@@ -434,6 +434,26 @@ function checkSC05TestDoubles(relPath, source) {
   return violations;
 }
 
+const TAB_BAR_MINIMIZE_ON_SCROLL_PATTERN = /\.tabBarMinimizeBehavior\s*\(\s*\.onScrollDown\s*\)/;
+
+function checkSC06TabBarMinimize(relPath, source) {
+  if (!relPath.startsWith('src/')) return [];
+  const cleaned = stripSwift(source, { stripStrings: true });
+  const lines = cleaned.split('\n');
+  const violations = [];
+  lines.forEach((line, idx) => {
+    if (TAB_BAR_MINIMIZE_ON_SCROLL_PATTERN.test(line)) {
+      violations.push({
+        rule: 'SC-06',
+        file: relPath,
+        line: idx + 1,
+        message: 'Do not enable .tabBarMinimizeBehavior(.onScrollDown) on FAB-bearing TabView shells (iOS 26 exposes no public collapse animation progress, causing hardware FAB lag/desync).',
+      });
+    }
+  });
+  return violations;
+}
+
 function findBroDesignAuditScript() {
   const candidates = [
     process.env.BRO_DESIGN_DIR,
@@ -553,12 +573,24 @@ function runSelfTest() {
   assert('SC-05', 'must catch Mock/Fake/URLProtocol test doubles', sc05BadMock.length === 2);
   assert('SC-05', 'must allow real test fixtures and ignore comments/strings', sc05GoodReal.length === 0);
 
+  // SC-06: Block .tabBarMinimizeBehavior(.onScrollDown) on FAB-bearing TabView shells
+  const sc06Bad = checkSC06TabBarMinimize(
+    'src/App/Layout/AppShell.swift',
+    'TabView { HomeView() }\n  .tabBarMinimizeBehavior(.onScrollDown)\n'
+  );
+  const sc06Good = checkSC06TabBarMinimize(
+    'src/App/Layout/AppShell.swift',
+    '// .tabBarMinimizeBehavior(.onScrollDown) is blocked\nTabView { HomeView() }\n  .tint(BroColor.accent)\n'
+  );
+  assert('SC-06', 'must catch .tabBarMinimizeBehavior(.onScrollDown) in src/', sc06Bad.length === 1);
+  assert('SC-06', 'must allow standard TabView and ignore comments', sc06Good.length === 0);
+
   if (failures.length > 0) {
     console.error('check-invariants self-test FAILED:');
     for (const f of failures) console.error(`  - ${f}`);
     process.exit(1);
   }
-  console.log('check-invariants self-test passed (5 rules: SC-01..SC-05).');
+  console.log('check-invariants self-test passed (6 rules: SC-01..SC-06).');
   process.exit(0);
 }
 
@@ -615,12 +647,13 @@ function runScan() {
     console.log('[SC-01] bro-design lockfile verified (sibling bro-design repo not found; skipped external drift scan).');
   }
 
-  // SC-02 (Swift), SC-03 across src/**/*.swift
+  // SC-02 (Swift), SC-03, SC-06 across src/**/*.swift
   const swiftFiles = walkFiles(path.join(ROOT_DIR, 'src'), (rel) => rel.endsWith('.swift'));
   for (const { rel, full } of swiftFiles) {
     const source = fs.readFileSync(full, 'utf8');
     violations.push(...checkSC02Swift(rel, source));
     violations.push(...checkSC03DebugGating(rel, source));
+    violations.push(...checkSC06TabBarMinimize(rel, source));
   }
 
   // SC-04, SC-05 across tests/**/*.swift

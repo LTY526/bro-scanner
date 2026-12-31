@@ -20,6 +20,7 @@ Entrypoint: `scripts/check.sh` (fast static checks only: `./scripts/check.sh --s
 | SC-03 | Keep sample-scan generators and UI-test fixture seeding gated behind `#if DEBUG` | `DP-03`, `SG-library-ui-and-navigation-02` | active |
 | SC-04 | Block skipped or disabled tests without an explicit opt-in or tracked reason | Test hygiene | active |
 | SC-05 | Block `Mock*`, `Stub*`, `Fake*`, and `URLProtocol` test doubles in `tests/` | Test hygiene | active |
+| SC-06 | Block `.tabBarMinimizeBehavior(.onScrollDown)` on FAB-bearing `TabView` shells | `DP-05`, `SG-library-ui-and-navigation-02` | active |
 
 ### SC-01. Block UI design-token drift and hand-editing vendored `BroDesign` files
 - **Why:** Keeps screens aligned with `bro-design` tokens and ensures vendored design files are always updated cleanly through `bro-design/scripts/sync.mjs`.
@@ -59,4 +60,12 @@ Entrypoint: `scripts/check.sh` (fast static checks only: `./scripts/check.sh --s
 - **Good:** Exercising real `DocumentFileStore`, `DocumentLibraryStore`, and `BatchExportEngine` against temporary directories (`BRO_SCANNER_TEST_STORE`).
 - **Enforced by:** `scripts/check-invariants.mjs`
 - **Added from:** Initial bootstrap (test hygiene)
+- **Status:** active
+
+### SC-06. Block `.tabBarMinimizeBehavior(.onScrollDown)` on FAB-bearing `TabView` shells
+- **Why:** On iOS 26 hardware, `.tabBarMinimizeBehavior(.onScrollDown)` exposes no public collapse animation progress (causing ~1 s `UITabBar.hitTest` lag and stuck-collapsed desync against the bottom-right floating `+` capture Menu FAB).
+- **Bad:** Applying `.tabBarMinimizeBehavior(.onScrollDown)` on `AppShell`'s `TabView`.
+- **Good:** Keeping the always-visible native `TabView` with the `56×56 pt` `captureFloatingMenu` FAB positioned cleanly above it.
+- **Enforced by:** `scripts/check-invariants.mjs`
+- **Added from:** Harvest from `bro-design v0.1.7` hotfix revert (`D08`, `DP-05`)
 - **Status:** active
