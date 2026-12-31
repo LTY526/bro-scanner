@@ -48,7 +48,6 @@ private struct DocumentRenderSignature: Equatable {
 }
 
 struct LibraryCollectionView: UIViewControllerRepresentable {
-    let folderID: UUID?
     let folders: [DocumentFolder]
     let documents: [ScannedDocument]
     let library: DocumentLibraryStore
@@ -64,10 +63,8 @@ struct LibraryCollectionView: UIViewControllerRepresentable {
     let selectedDocumentIDs: Set<UUID>
     let filesystemRevision: Int
     let preset: BroPreset
-    let collapseState: BroTabBarCollapseState?
 
     let onChangeViewMode: (LibraryViewMode) -> Void
-    let onExpandTabBar: () -> Void
     let onRefresh: () -> Void
     let onOpenFolder: (UUID) -> Void
     let onToggleSelectFolder: (UUID) -> Void
@@ -115,9 +112,6 @@ final class LibraryCollectionViewController: UIViewController,
     private let parentDropZoneView = ParentDropZoneBannerView()
     private var isParentDropZoneVisible = false
 
-    private let scrollOwnerID = UUID()
-    private var scrollTracker = BroScrollDeltaTracker()
-
     init(props: LibraryCollectionView) {
         self.props = props
         self.currentViewMode = props.viewMode
@@ -161,21 +155,6 @@ final class LibraryCollectionViewController: UIViewController,
         configureParentDropZone()
         configureDataSource()
         apply(props: props)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        scrollTracker.reset()
-        props.collapseState?.activateScrollOwner(scrollOwnerID)
-        if props.collapseState?.hasNativeTabBarObserver == true,
-           props.collapseState?.isMinimized == true {
-            props.collapseState?.syncWithNativeTabBar()
-        }
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        props.collapseState?.deactivateScrollOwner(scrollOwnerID)
     }
 
     private func configureParentDropZone() {
@@ -239,9 +218,6 @@ final class LibraryCollectionViewController: UIViewController,
     }
 
     @objc private func handlePullToRefresh(_ sender: UIRefreshControl) {
-        scrollTracker.reset(anchorOffsetY: 0)
-        props.onExpandTabBar()
-        props.collapseState?.expand()
         props.onRefresh()
         sender.endRefreshing()
     }
@@ -532,14 +508,6 @@ final class LibraryCollectionViewController: UIViewController,
         let headersToggled = showsSectionHeaders(for: oldProps) != showsSectionHeaders(for: newProps)
         let searchToggled = oldProps.isSearching != newProps.isSearching
         let presetChanged = oldProps.preset != newProps.preset
-        let folderContextChanged = oldProps.folderID != newProps.folderID
-            || oldProps.isInsideFolder != newProps.isInsideFolder
-        let selectionToggled = oldProps.isSelecting != newProps.isSelecting
-
-        if oldProps.collapseState !== newProps.collapseState, view.window != nil {
-            oldProps.collapseState?.deactivateScrollOwner(scrollOwnerID)
-            newProps.collapseState?.activateScrollOwner(scrollOwnerID)
-        }
 
         self.props = newProps
         self.currentViewMode = newProps.viewMode
@@ -671,16 +639,6 @@ final class LibraryCollectionViewController: UIViewController,
             refreshVisibleSectionHeaders()
         }
 
-        if hasAppliedInitialSnapshot {
-            if modeChanged || searchToggled || headersToggled || folderContextChanged {
-                scrollTracker.reset()
-                newProps.onExpandTabBar()
-                newProps.collapseState?.expand()
-            } else if selectionToggled {
-                scrollTracker.reset()
-            }
-        }
-
         hasAppliedInitialSnapshot = true
     }
 
@@ -737,76 +695,6 @@ final class LibraryCollectionViewController: UIViewController,
             snapshot.reconfigureItems(itemsToReconfigure)
             dataSource.apply(snapshot, animatingDifferences: false)
         }
-    }
-
-    // MARK: - Scroll Coordination
-
-    static func isUserScrollActive(
-        isTracking: Bool,
-        isDragging: Bool,
-        isDecelerating: Bool,
-        hasActiveDrag: Bool
-    ) -> Bool {
-        (isTracking || isDragging || isDecelerating) && !hasActiveDrag
-    }
-
-    func processScrollMetrics(
-        contentOffsetY: CGFloat,
-        adjustedContentInset: UIEdgeInsets,
-        contentSizeHeight: CGFloat,
-        boundsHeight: CGFloat,
-        isUserScrolling: Bool
-    ) {
-        guard let collapseState = props.collapseState else { return }
-
-        let normalizedOffsetY = contentOffsetY + adjustedContentInset.top
-        let scrollableRange = max(
-            0,
-            contentSizeHeight
-                + adjustedContentInset.top
-                + adjustedContentInset.bottom
-                - boundsHeight
-        )
-
-        if let next = scrollTracker.update(
-            offsetY: normalizedOffsetY,
-            scrollableRange: scrollableRange,
-            isUserScrolling: isUserScrolling
-        ) {
-            collapseState.setMinimized(next, ownerID: scrollOwnerID)
-        } else if collapseState.hasNativeTabBarObserver,
-                  collapseState.isMinimized,
-                  normalizedOffsetY <= BroScrollDeltaTracker.topZoneThreshold {
-            collapseState.syncWithNativeTabBar()
-        }
-    }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView else { return }
-        processScrollMetrics(
-            contentOffsetY: scrollView.contentOffset.y,
-            adjustedContentInset: scrollView.adjustedContentInset,
-            contentSizeHeight: scrollView.contentSize.height,
-            boundsHeight: scrollView.bounds.height,
-            isUserScrolling: !props.isSelecting && Self.isUserScrollActive(
-                isTracking: scrollView.isTracking,
-                isDragging: scrollView.isDragging,
-                isDecelerating: scrollView.isDecelerating,
-                hasActiveDrag: collectionView.hasActiveDrag
-            )
-        )
-    }
-
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView,
-              props.collapseState?.hasNativeTabBarObserver == true else { return }
-        props.collapseState?.syncWithNativeTabBar()
-    }
-
-    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView,
-              props.collapseState?.hasNativeTabBarObserver == true else { return }
-        props.collapseState?.syncWithNativeTabBar()
     }
 
     // MARK: - Selection
