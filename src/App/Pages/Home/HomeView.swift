@@ -38,7 +38,11 @@ struct HomeView: View {
 
     @Environment(AppearanceStore.self) private var appearance
     @Environment(DocumentLibraryStore.self) private var library
+    @Environment(\.broTabBarCollapseState) private var tabBarCollapseState
+    @Environment(\.tabBarExpansionCoordinator) private var tabBarExpansionCoordinator
     @Environment(\.dismiss) private var dismiss
+
+    @State private var selectionSuppressionToken = UUID()
 
     @State private var viewMode: LibraryViewMode = .list
     @State private var sortField: DocumentSortField = .date
@@ -188,11 +192,279 @@ struct HomeView: View {
     }
 
     var body: some View {
+        libraryMainView
+            .onAppear {
+                tabBarExpansionCoordinator?.expandTabBar(collapseState: tabBarCollapseState)
+                tabBarCollapseState?.expand()
+                library.verifyFilesOnDisk()
+            }
+            .onDisappear {
+                tabBarExpansionCoordinator?.setMinimizationSuppressed(false, token: selectionSuppressionToken)
+            }
+            .onChange(of: isSelecting) { _, selecting in
+                tabBarExpansionCoordinator?.setMinimizationSuppressed(selecting, token: selectionSuppressionToken)
+                if selecting {
+                    tabBarCollapseState?.expand()
+                }
+            }
+            .onChange(of: showingSearchBar) { _, _ in
+                tabBarExpansionCoordinator?.expandTabBar(collapseState: tabBarCollapseState)
+                tabBarCollapseState?.expand()
+            }
+            .onChange(of: selectedDocumentID) { _, _ in
+                tabBarExpansionCoordinator?.expandTabBar(collapseState: tabBarCollapseState)
+                tabBarCollapseState?.expand()
+            }
+            .onChange(of: selectedFolderID) { _, _ in
+                tabBarExpansionCoordinator?.expandTabBar(collapseState: tabBarCollapseState)
+                tabBarCollapseState?.expand()
+            }
+            .onChange(of: library.folders) { _, _ in
+                if let folderID, library.folder(id: folderID) == nil {
+                    dismiss()
+                }
+                pruneSelectionToVisibleItems()
+            }
+            .onChange(of: library.documents) { _, _ in
+                pruneSelectionToVisibleItems()
+            }
+            .onChange(of: searchText) { _, _ in
+                pruneSelectionToVisibleItems()
+            }
+            .onChange(of: searchScope) { _, _ in
+                pruneSelectionToVisibleItems()
+            }
+            .fullScreenCover(isPresented: $showingScanner) {
+                DocumentCameraScanner(
+                    onScan: { images in
+                        showingScanner = false
+                        saveScannedImages(images)
+                    },
+                    onError: { error in
+                        showingScanner = false
+                        errorMessage = error.localizedDescription
+                    },
+                    onCancel: {
+                        showingScanner = false
+                    }
+                )
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPhotoPicker(
+                    onImage: { image in
+                        showingCamera = false
+                        saveScannedImages([image])
+                    },
+                    onCancel: {
+                        showingCamera = false
+                    }
+                )
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showingFileImporter) {
+                DocumentFileImporter(
+                    onPick: { result in
+                        showingFileImporter = false
+                        switch result {
+                        case .success(let files):
+                            importFiles(files)
+                        case .failure(let error):
+                            errorMessage = error.localizedDescription
+                        }
+                    },
+                    onCancel: {
+                        showingFileImporter = false
+                    }
+                )
+                .ignoresSafeArea()
+            }
+            .sheet(item: $moveRequest) { request in
+                FolderPickerSheet(
+                    title: request.sheetTitle,
+                    currentFolderID: request.currentFolderID,
+                    showsCurrentCheckmark: request.showsCurrentCheckmark
+                ) { targetFolderID in
+                    handleMoveDocuments(request.documentIDs, toFolder: targetFolderID)
+                }
+            }
+            .sheet(item: $batchExportRequest) { request in
+                BatchExportSheet(request: request) {
+                    exitSelectionMode()
+                }
+            }
+            .photosPicker(
+                isPresented: $showingPhotoPicker,
+                selection: $selectedPhotoItems,
+                maxSelectionCount: 20,
+                matching: .images
+            )
+            .onChange(of: selectedPhotoItems) { _, items in
+                guard !items.isEmpty else { return }
+                let picked = items
+                selectedPhotoItems = []
+                importPhotoPickerItems(picked)
+            }
+            .alert("New Folder", isPresented: $showingCreateFolder) {
+                TextField("Folder name", text: $newFolderDraft)
+                Button("Create") {
+                    let draft = newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    newFolderDraft = ""
+                    guard !draft.isEmpty else { return }
+                    do {
+                        try library.createFolder(name: draft)
+                        AppHaptics.success()
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+                .disabled(newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {
+                    newFolderDraft = ""
+                }
+            } message: {
+                Text("Group related scans together in your Documents library.")
+            }
+            .alert("Rename Folder", isPresented: Binding(
+                get: { renamingFolder != nil },
+                set: { if !$0 { renamingFolder = nil } }
+            )) {
+                TextField("Folder name", text: $renameFolderDraft)
+                Button("Save") {
+                    if let folder = renamingFolder {
+                        do {
+                            try library.renameFolder(id: folder.id, name: renameFolderDraft)
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                    renamingFolder = nil
+                }
+                Button("Cancel", role: .cancel) { renamingFolder = nil }
+            }
+            .confirmationDialog(
+                folderDeleteDialogTitle,
+                isPresented: Binding(
+                    get: { deletingFolder != nil },
+                    set: { if !$0 { deletingFolder = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: deletingFolder
+            ) { folder in
+                let docCount = library.documentCount(inFolder: folder.id)
+                if docCount > 0 {
+                    Button("Ungroup Documents") {
+                        deleteFolder(folder, deleteDocuments: false)
+                    }
+                    Button(
+                        docCount == 1 ? "Delete Folder & 1 Document" : "Delete Folder & \(docCount) Documents",
+                        role: .destructive
+                    ) {
+                        deleteFolder(folder, deleteDocuments: true)
+                    }
+                } else {
+                    Button("Delete Folder", role: .destructive) {
+                        deleteFolder(folder, deleteDocuments: false)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { folder in
+                let docCount = library.documentCount(inFolder: folder.id)
+                if docCount > 0 {
+                    Text("“\(folder.name)” contains \(docCount == 1 ? "1 document" : "\(docCount) documents"). Choose whether to keep them ungrouped or delete them from \(DocumentFileStore.filesDisplayPath).")
+                } else {
+                    Text("Delete the empty folder “\(folder.name)”?")
+                }
+            }
+            .alert("Rename Document", isPresented: Binding(
+                get: { renamingDocument != nil },
+                set: { if !$0 { renamingDocument = nil } }
+            )) {
+                TextField("Document name", text: $renameDraft)
+                Button("Save") {
+                    if let doc = renamingDocument {
+                        let draft = renameDraft
+                        Task {
+                            do {
+                                try await library.updateMetadata(documentID: doc.id, title: draft, notes: doc.notes)
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                    renamingDocument = nil
+                }
+                Button("Cancel", role: .cancel) { renamingDocument = nil }
+            }
+            .alert(
+                "Delete document?",
+                isPresented: Binding(
+                    get: { deletingDocument != nil },
+                    set: { if !$0 { deletingDocument = nil } }
+                ),
+                presenting: deletingDocument
+            ) { doc in
+                Button("Delete", role: .destructive) {
+                    do {
+                        try library.deleteDocument(id: doc.id)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { doc in
+                Text("This deletes “\(doc.title)” and all its converted files from \(DocumentFileStore.filesDisplayPath).")
+            }
+            .confirmationDialog(
+                batchDeleteDialogTitle,
+                isPresented: $confirmingBatchDelete,
+                titleVisibility: .visible
+            ) {
+                if !selectedFolderIDs.isEmpty && selectedFoldersContainDocuments {
+                    Button(
+                        selectedDocumentIDs.isEmpty
+                            ? "Delete Folders & Ungroup Docs"
+                            : "Delete Selected & Ungroup Folder Docs",
+                        role: .destructive
+                    ) {
+                        performBatchDelete(deleteFolderDocuments: false)
+                    }
+                    Button("Delete Everything", role: .destructive) {
+                        performBatchDelete(deleteFolderDocuments: true)
+                    }
+                } else {
+                    Button("Delete", role: .destructive) {
+                        performBatchDelete(deleteFolderDocuments: true)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(batchDeleteDialogMessage)
+            }
+            .alert("Couldn’t complete action", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .alert("Library Recovered", isPresented: Binding(
+                get: { !isInsideFolder && library.loadRecoveryMessage != nil },
+                set: { if !$0 { library.loadRecoveryMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(library.loadRecoveryMessage ?? "")
+            }
+    }
+
+    private var libraryMainView: some View {
         let summary = library.storageSummary(forFolder: folderID)
         let folders = displayedFolders
         let docs = displayedDocuments
 
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             if showingSearchBar {
                 VStack(spacing: 8) {
                     inlineSearchBar
@@ -220,6 +492,7 @@ struct HomeView: View {
                     .padding(.bottom, BroLayoutMetrics.tabBarScrollClearance)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .broTrackTabBarScroll()
                 .refreshable {
                     library.verifyFilesOnDisk()
                 }
@@ -229,8 +502,10 @@ struct HomeView: View {
                         .padding(.vertical, 40)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .broTrackTabBarScroll()
             } else {
                 LibraryCollectionView(
+                    folderID: folderID,
                     folders: folders,
                     documents: docs,
                     library: library,
@@ -246,8 +521,12 @@ struct HomeView: View {
                     selectedDocumentIDs: selectedDocumentIDs,
                     filesystemRevision: library.filesystemRevision,
                     preset: appearance.preset,
+                    collapseState: tabBarCollapseState,
                     onChangeViewMode: { mode in
                         viewMode = mode
+                    },
+                    onExpandTabBar: {
+                        tabBarExpansionCoordinator?.expandTabBar(collapseState: tabBarCollapseState)
                     },
                     onRefresh: {
                         library.verifyFilesOnDisk()
@@ -328,12 +607,8 @@ struct HomeView: View {
                 initialSortOrder: sortOrder
             )
         }
-        .overlay(alignment: .bottomTrailing) {
-            if !isSelecting {
-                captureFloatingMenu
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 16)
-            }
+        .broFloatingActionOverlay(isVisible: !isSelecting) {
+            captureFloatingMenu
         }
         .overlay(alignment: .bottom) {
             if isSelecting {
@@ -405,247 +680,6 @@ struct HomeView: View {
                     searchToggleButton
                 }
             }
-        }
-        .onAppear {
-            library.verifyFilesOnDisk()
-        }
-        .onChange(of: library.folders) { _, _ in
-            if let folderID, library.folder(id: folderID) == nil {
-                dismiss()
-            }
-            pruneSelectionToVisibleItems()
-        }
-        .onChange(of: library.documents) { _, _ in
-            pruneSelectionToVisibleItems()
-        }
-        .onChange(of: searchText) { _, _ in
-            pruneSelectionToVisibleItems()
-        }
-        .onChange(of: searchScope) { _, _ in
-            pruneSelectionToVisibleItems()
-        }
-        .fullScreenCover(isPresented: $showingScanner) {
-            DocumentCameraScanner(
-                onScan: { images in
-                    showingScanner = false
-                    saveScannedImages(images)
-                },
-                onError: { error in
-                    showingScanner = false
-                    errorMessage = error.localizedDescription
-                },
-                onCancel: {
-                    showingScanner = false
-                }
-            )
-            .ignoresSafeArea()
-        }
-        .fullScreenCover(isPresented: $showingCamera) {
-            CameraPhotoPicker(
-                onImage: { image in
-                    showingCamera = false
-                    saveScannedImages([image])
-                },
-                onCancel: {
-                    showingCamera = false
-                }
-            )
-            .ignoresSafeArea()
-        }
-        .sheet(isPresented: $showingFileImporter) {
-            DocumentFileImporter(
-                onPick: { result in
-                    showingFileImporter = false
-                    switch result {
-                    case .success(let files):
-                        importFiles(files)
-                    case .failure(let error):
-                        errorMessage = error.localizedDescription
-                    }
-                },
-                onCancel: {
-                    showingFileImporter = false
-                }
-            )
-            .ignoresSafeArea()
-        }
-        .sheet(item: $moveRequest) { request in
-            FolderPickerSheet(
-                title: request.sheetTitle,
-                currentFolderID: request.currentFolderID,
-                showsCurrentCheckmark: request.showsCurrentCheckmark
-            ) { targetFolderID in
-                handleMoveDocuments(request.documentIDs, toFolder: targetFolderID)
-            }
-        }
-        .sheet(item: $batchExportRequest) { request in
-            BatchExportSheet(request: request) {
-                exitSelectionMode()
-            }
-        }
-        .photosPicker(
-            isPresented: $showingPhotoPicker,
-            selection: $selectedPhotoItems,
-            maxSelectionCount: 20,
-            matching: .images
-        )
-        .onChange(of: selectedPhotoItems) { _, items in
-            guard !items.isEmpty else { return }
-            let picked = items
-            selectedPhotoItems = []
-            importPhotoPickerItems(picked)
-        }
-        .alert("New Folder", isPresented: $showingCreateFolder) {
-            TextField("Folder name", text: $newFolderDraft)
-            Button("Create") {
-                let draft = newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                newFolderDraft = ""
-                guard !draft.isEmpty else { return }
-                do {
-                    try library.createFolder(name: draft)
-                    AppHaptics.success()
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
-            .disabled(newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) {
-                newFolderDraft = ""
-            }
-        } message: {
-            Text("Group related scans together in your Documents library.")
-        }
-        .alert("Rename Folder", isPresented: Binding(
-            get: { renamingFolder != nil },
-            set: { if !$0 { renamingFolder = nil } }
-        )) {
-            TextField("Folder name", text: $renameFolderDraft)
-            Button("Save") {
-                if let folder = renamingFolder {
-                    do {
-                        try library.renameFolder(id: folder.id, name: renameFolderDraft)
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-                renamingFolder = nil
-            }
-            Button("Cancel", role: .cancel) { renamingFolder = nil }
-        }
-        .confirmationDialog(
-            folderDeleteDialogTitle,
-            isPresented: Binding(
-                get: { deletingFolder != nil },
-                set: { if !$0 { deletingFolder = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: deletingFolder
-        ) { folder in
-            let docCount = library.documentCount(inFolder: folder.id)
-            if docCount > 0 {
-                Button("Ungroup Documents") {
-                    deleteFolder(folder, deleteDocuments: false)
-                }
-                Button(
-                    docCount == 1 ? "Delete Folder & 1 Document" : "Delete Folder & \(docCount) Documents",
-                    role: .destructive
-                ) {
-                    deleteFolder(folder, deleteDocuments: true)
-                }
-            } else {
-                Button("Delete Folder", role: .destructive) {
-                    deleteFolder(folder, deleteDocuments: false)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { folder in
-            let docCount = library.documentCount(inFolder: folder.id)
-            if docCount > 0 {
-                Text("“\(folder.name)” contains \(docCount == 1 ? "1 document" : "\(docCount) documents"). Choose whether to keep them ungrouped or delete them from \(DocumentFileStore.filesDisplayPath).")
-            } else {
-                Text("Delete the empty folder “\(folder.name)”?")
-            }
-        }
-        .alert("Rename Document", isPresented: Binding(
-            get: { renamingDocument != nil },
-            set: { if !$0 { renamingDocument = nil } }
-        )) {
-            TextField("Document name", text: $renameDraft)
-            Button("Save") {
-                if let doc = renamingDocument {
-                    let draft = renameDraft
-                    Task {
-                        do {
-                            try await library.updateMetadata(documentID: doc.id, title: draft, notes: doc.notes)
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
-                    }
-                }
-                renamingDocument = nil
-            }
-            Button("Cancel", role: .cancel) { renamingDocument = nil }
-        }
-        .alert(
-            "Delete document?",
-            isPresented: Binding(
-                get: { deletingDocument != nil },
-                set: { if !$0 { deletingDocument = nil } }
-            ),
-            presenting: deletingDocument
-        ) { doc in
-            Button("Delete", role: .destructive) {
-                do {
-                    try library.deleteDocument(id: doc.id)
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { doc in
-            Text("This deletes “\(doc.title)” and all its converted files from \(DocumentFileStore.filesDisplayPath).")
-        }
-        .confirmationDialog(
-            batchDeleteDialogTitle,
-            isPresented: $confirmingBatchDelete,
-            titleVisibility: .visible
-        ) {
-            if !selectedFolderIDs.isEmpty && selectedFoldersContainDocuments {
-                Button(
-                    selectedDocumentIDs.isEmpty
-                        ? "Delete Folders & Ungroup Docs"
-                        : "Delete Selected & Ungroup Folder Docs",
-                    role: .destructive
-                ) {
-                    performBatchDelete(deleteFolderDocuments: false)
-                }
-                Button("Delete Everything", role: .destructive) {
-                    performBatchDelete(deleteFolderDocuments: true)
-                }
-            } else {
-                Button("Delete", role: .destructive) {
-                    performBatchDelete(deleteFolderDocuments: true)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(batchDeleteDialogMessage)
-        }
-        .alert("Couldn’t complete action", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .alert("Library Recovered", isPresented: Binding(
-            get: { !isInsideFolder && library.loadRecoveryMessage != nil },
-            set: { if !$0 { library.loadRecoveryMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(library.loadRecoveryMessage ?? "")
         }
     }
 
@@ -942,15 +976,7 @@ struct HomeView: View {
         Menu {
             captureMenuItems
         } label: {
-            Image(systemName: "plus")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(BroColor.onAccent)
-                .frame(width: BroLayoutMetrics.fabSize, height: BroLayoutMetrics.fabSize)
-                .contentShape(Circle())
-                .glassEffect(
-                    .regular.tint(BroColor.glassTint(BroColor.accent)).interactive(),
-                    in: .circle
-                )
+            BroFloatingActionButtonLabel()
         }
         .accessibilityLabel("Add document")
         .accessibilityIdentifier("home.add")
