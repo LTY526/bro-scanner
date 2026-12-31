@@ -839,13 +839,29 @@ extension BroLayoutMetrics {
 }
 
 /// Shared tab-bar collapse state for synchronizing floating action overlays with iOS 26's
-/// scroll-minimizing tab bar. Enforces single active-scroll-owner gating so off-screen or
-/// background parent scroll views cannot mutate collapse state.
+/// scroll-minimizing tab bar. When a live native `UITabBar` observer is attached
+/// (`hasNativeTabBarObserver == true`), Apple's native `UITabBar.hitTest(_:with:)` state is
+/// the sole runtime source of truth. When no native observer is attached (e.g. headless unit
+/// tests), single active-scroll-owner gating applies for full backward compatibility.
 @MainActor
 @Observable
 final class BroTabBarCollapseState {
     private(set) var isMinimized: Bool = false
     private(set) var activeScrollOwnerID: UUID?
+    private(set) var hasNativeTabBarObserver: Bool = false
+
+    @ObservationIgnored
+    private var nativeObserverToken: UUID?
+    @ObservationIgnored
+    private var nativeSyncHandler: (() -> Void)?
+    @ObservationIgnored
+    private var nativeExpandHandler: (() -> Void)?
+    @ObservationIgnored
+    private var nativeDisplayLinkActiveProvider: (() -> Bool)?
+
+    var isDisplayLinkActive: Bool {
+        nativeDisplayLinkActiveProvider?() ?? false
+    }
 
     init() {}
 
@@ -859,14 +875,65 @@ final class BroTabBarCollapseState {
         }
     }
 
+    @discardableResult
+    func registerNativeTabBarObserver(
+        onSync: @escaping () -> Void,
+        onExpand: (() -> Void)? = nil,
+        isDisplayLinkActive: (() -> Bool)? = nil
+    ) -> UUID {
+        let token = UUID()
+        nativeObserverToken = token
+        nativeSyncHandler = onSync
+        nativeExpandHandler = onExpand
+        nativeDisplayLinkActiveProvider = isDisplayLinkActive
+        if !hasNativeTabBarObserver {
+            hasNativeTabBarObserver = true
+        }
+        return token
+    }
+
+    func unregisterNativeTabBarObserver(_ token: UUID) {
+        guard nativeObserverToken == token else { return }
+        nativeObserverToken = nil
+        nativeSyncHandler = nil
+        nativeExpandHandler = nil
+        nativeDisplayLinkActiveProvider = nil
+        if hasNativeTabBarObserver {
+            hasNativeTabBarObserver = false
+        }
+    }
+
+    func syncWithNativeTabBar() {
+        guard hasNativeTabBarObserver else { return }
+        nativeSyncHandler?()
+    }
+
+    func syncFromNativeTabBar(isCollapsed: Bool) {
+        if isMinimized != isCollapsed {
+            isMinimized = isCollapsed
+        }
+    }
+
     func setMinimized(_ minimized: Bool, ownerID: UUID) {
         guard activeScrollOwnerID == ownerID else { return }
+        if hasNativeTabBarObserver {
+            syncWithNativeTabBar()
+            return
+        }
         if isMinimized != minimized {
             isMinimized = minimized
         }
     }
 
     func expand() {
+        if hasNativeTabBarObserver {
+            if let nativeExpandHandler {
+                nativeExpandHandler()
+            } else {
+                syncWithNativeTabBar()
+            }
+            return
+        }
         if isMinimized {
             isMinimized = false
         }
@@ -988,15 +1055,35 @@ struct BroScrollDeltaTracker: Sendable {
 /// its own simultaneous tap recognizer on a `UITabBar` instance.
 final class BroTabBarTapGestureRecognizer: UITapGestureRecognizer {}
 
-/// Hosts a single simultaneous `UITapGestureRecognizer` (`cancelsTouchesInView = false`) on
-/// the enclosing window's public `UITabBarController.tabBar` so tapping the collapsed tab pill
-/// immediately resets `BroTabBarCollapseState`.
+/// Marker subclass used so `BroTabBarTapObserverController` identifies and manages only
+/// its own simultaneous pan recognizer on a `UITabBarController.view` instance.
+final class BroTabBarScrollPanGestureRecognizer: UIPanGestureRecognizer {}
+
+/// Hosts a single simultaneous `UITapGestureRecognizer` on `UITabBarController.tabBar` and
+/// a single simultaneous `UIPanGestureRecognizer` on `UITabBarController.view` (`cancelsTouchesInView = false`,
+/// `delaysTouchesBegan = false`, `shouldRecognizeSimultaneouslyWith = true`) so `BroTabBarCollapseState`
+/// stays in lockstep with Apple's native `UITabBar.hitTest(_:with:)` state using a bounded,
+/// zero-idle-drain `CADisplayLink` settle window.
 @MainActor
 final class BroTabBarTapObserverController: UIViewController, UIGestureRecognizerDelegate {
+    static let activeSettleDuration: CFTimeInterval = 0.8
+    static let momentumSettleDuration: CFTimeInterval = 1.5
+
     var onTabBarTap: (() -> Void)?
 
+    private weak var collapseState: BroTabBarCollapseState?
+    private weak var attachedTabBarController: UITabBarController?
     private weak var attachedTabBar: UITabBar?
+    private weak var attachedContainerView: UIView?
     private var tapRecognizer: BroTabBarTapGestureRecognizer?
+    private var panRecognizer: BroTabBarScrollPanGestureRecognizer?
+    private var nativeObserverToken: UUID?
+    private var displayLink: CADisplayLink?
+    private var settleDeadline: CFTimeInterval = 0
+
+    var isDisplayLinkActive: Bool {
+        displayLink != nil
+    }
 
     private final class WindowTrackingView: UIView {
         var onDidMoveToWindow: (() -> Void)?
@@ -1004,6 +1091,23 @@ final class BroTabBarTapObserverController: UIViewController, UIGestureRecognize
         override func didMoveToWindow() {
             super.didMoveToWindow()
             onDidMoveToWindow?()
+        }
+    }
+
+    @MainActor
+    private final class DisplayLinkProxy: NSObject {
+        weak var owner: BroTabBarTapObserverController?
+
+        init(owner: BroTabBarTapObserverController) {
+            self.owner = owner
+        }
+
+        @objc func handleTick(_ link: CADisplayLink) {
+            guard let owner else {
+                link.invalidate()
+                return
+            }
+            owner.handleDisplayLinkTick()
         }
     }
 
@@ -1035,24 +1139,101 @@ final class BroTabBarTapObserverController: UIViewController, UIGestureRecognize
         detach()
     }
 
+    func bind(collapseState: BroTabBarCollapseState?) {
+        if self.collapseState === collapseState {
+            if attachedTabBar != nil {
+                registerWithCollapseStateIfNeeded()
+            }
+            return
+        }
+
+        unregisterFromCollapseState()
+        self.collapseState = collapseState
+        if attachedTabBar != nil {
+            registerWithCollapseStateIfNeeded()
+            sampleNativeTabBar()
+        }
+    }
+
+    /// Samples pure public UIKit collapse state on a live, visible, laid-out `UITabBar`.
+    /// Returns `true` when collapsed to the floating pill (`hitTest(mid) == nil`),
+    /// `false` when expanded (`hitTest(mid) != nil`), or `nil` if the bar is hidden or unlaid-out.
+    static func nativeCollapsedState(for tabBar: UITabBar) -> Bool? {
+        guard tabBar.window != nil,
+              !tabBar.isHidden,
+              tabBar.alpha >= 0.01,
+              tabBar.bounds.width > 0,
+              tabBar.bounds.height > 0 else {
+            return nil
+        }
+        let midPoint = CGPoint(x: tabBar.bounds.midX, y: tabBar.bounds.midY)
+        return tabBar.hitTest(midPoint, with: nil) == nil
+    }
+
     func attachIfNeeded() {
         guard let tabBarController = self.tabBarController
             ?? Self.findTabBarController(from: view.window?.rootViewController) else {
             return
         }
-        attach(to: tabBarController.tabBar)
+        attach(to: tabBarController)
+    }
+
+    func attach(to tabBarController: UITabBarController) {
+        let tabBar = tabBarController.tabBar
+        let containerView = tabBarController.view
+
+        let tapStillAttached = attachedTabBar === tabBar
+            && tapRecognizer != nil
+            && tabBar.gestureRecognizers?.contains(where: { $0 === tapRecognizer }) == true
+        let panStillAttached = attachedContainerView === containerView
+            && panRecognizer != nil
+            && containerView?.gestureRecognizers?.contains(where: { $0 === panRecognizer }) == true
+
+        if attachedTabBarController === tabBarController && tapStillAttached && panStillAttached {
+            registerWithCollapseStateIfNeeded()
+            return
+        }
+
+        if (attachedTabBarController != nil && attachedTabBarController !== tabBarController)
+            || (attachedTabBar != nil && attachedTabBar !== tabBar)
+            || (attachedContainerView != nil && attachedContainerView !== containerView) {
+            detach()
+        }
+
+        attachedTabBarController = tabBarController
+        attachTapRecognizer(to: tabBar)
+        if let containerView {
+            attachPanRecognizer(to: containerView)
+        }
+        registerWithCollapseStateIfNeeded()
+        sampleNativeTabBar()
     }
 
     func attach(to tabBar: UITabBar) {
         if attachedTabBar === tabBar,
            let tapRecognizer,
            tabBar.gestureRecognizers?.contains(where: { $0 === tapRecognizer }) == true {
+            registerWithCollapseStateIfNeeded()
             return
         }
 
         if attachedTabBar != nil && attachedTabBar !== tabBar {
             detach()
         }
+
+        attachTapRecognizer(to: tabBar)
+        registerWithCollapseStateIfNeeded()
+        sampleNativeTabBar()
+    }
+
+    private func attachTapRecognizer(to tabBar: UITabBar) {
+        if attachedTabBar === tabBar,
+           let tapRecognizer,
+           tabBar.gestureRecognizers?.contains(where: { $0 === tapRecognizer }) == true {
+            return
+        }
+
+        attachedTabBar = tabBar
 
         // Enforce at most one BroTabBarTapGestureRecognizer per UITabBar instance.
         if tabBar.gestureRecognizers?.contains(where: { $0 is BroTabBarTapGestureRecognizer }) == true {
@@ -1068,23 +1249,143 @@ final class BroTabBarTapObserverController: UIViewController, UIGestureRecognize
         recognizer.delaysTouchesEnded = false
         recognizer.delegate = self
         tabBar.addGestureRecognizer(recognizer)
-        attachedTabBar = tabBar
         tapRecognizer = recognizer
     }
 
+    private func attachPanRecognizer(to containerView: UIView) {
+        if attachedContainerView === containerView,
+           let panRecognizer,
+           containerView.gestureRecognizers?.contains(where: { $0 === panRecognizer }) == true {
+            return
+        }
+
+        attachedContainerView = containerView
+
+        // Enforce at most one BroTabBarScrollPanGestureRecognizer per UITabBarController.view instance.
+        if containerView.gestureRecognizers?.contains(where: { $0 is BroTabBarScrollPanGestureRecognizer }) == true {
+            return
+        }
+
+        let recognizer = BroTabBarScrollPanGestureRecognizer(
+            target: self,
+            action: #selector(handleScrollPan(_:))
+        )
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.delegate = self
+        containerView.addGestureRecognizer(recognizer)
+        panRecognizer = recognizer
+    }
+
     func detach() {
+        stopDisplayLink()
+        unregisterFromCollapseState()
+
         if let recognizer = tapRecognizer {
             recognizer.delegate = nil
             recognizer.view?.removeGestureRecognizer(recognizer)
             attachedTabBar?.removeGestureRecognizer(recognizer)
         }
+        if let recognizer = panRecognizer {
+            recognizer.delegate = nil
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            attachedContainerView?.removeGestureRecognizer(recognizer)
+        }
+
         tapRecognizer = nil
+        panRecognizer = nil
         attachedTabBar = nil
+        attachedContainerView = nil
+        attachedTabBarController = nil
+    }
+
+    private func registerWithCollapseStateIfNeeded() {
+        guard let collapseState, nativeObserverToken == nil else { return }
+        nativeObserverToken = collapseState.registerNativeTabBarObserver(
+            onSync: { [weak self] in
+                self?.syncNowAndArmSettleWindow(duration: Self.activeSettleDuration)
+            },
+            onExpand: { [weak self] in
+                self?.syncNowAndArmSettleWindow(
+                    duration: Self.activeSettleDuration,
+                    resetToExpandedIfUnavailable: true
+                )
+            },
+            isDisplayLinkActive: { [weak self] in
+                self?.isDisplayLinkActive ?? false
+            }
+        )
+    }
+
+    private func unregisterFromCollapseState() {
+        if let token = nativeObserverToken {
+            collapseState?.unregisterNativeTabBarObserver(token)
+            nativeObserverToken = nil
+        }
+    }
+
+    func sampleNativeTabBar(resetToExpandedIfUnavailable: Bool = false) {
+        guard let collapseState else { return }
+        guard let tabBar = attachedTabBar,
+              let isCollapsed = Self.nativeCollapsedState(for: tabBar) else {
+            if resetToExpandedIfUnavailable {
+                collapseState.syncFromNativeTabBar(isCollapsed: false)
+            }
+            return
+        }
+        collapseState.syncFromNativeTabBar(isCollapsed: isCollapsed)
+    }
+
+    func syncNowAndArmSettleWindow(
+        duration: CFTimeInterval = BroTabBarTapObserverController.activeSettleDuration,
+        resetToExpandedIfUnavailable: Bool = false
+    ) {
+        sampleNativeTabBar(resetToExpandedIfUnavailable: resetToExpandedIfUnavailable)
+        guard attachedTabBar != nil, duration > 0 else { return }
+        let deadline = CACurrentMediaTime() + duration
+        if deadline > settleDeadline {
+            settleDeadline = deadline
+        }
+        startDisplayLinkIfNeeded()
+    }
+
+    private func startDisplayLinkIfNeeded() {
+        guard displayLink == nil else { return }
+        let proxy = DisplayLinkProxy(owner: self)
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.handleTick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+        settleDeadline = 0
+    }
+
+    fileprivate func handleDisplayLinkTick() {
+        sampleNativeTabBar()
+        if attachedTabBar == nil || CACurrentMediaTime() >= settleDeadline {
+            stopDisplayLink()
+        }
     }
 
     @objc private func handleTabBarTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
+        syncNowAndArmSettleWindow(duration: Self.activeSettleDuration)
         onTabBarTap?()
+    }
+
+    @objc private func handleScrollPan(_ recognizer: UIPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed:
+            syncNowAndArmSettleWindow(duration: Self.activeSettleDuration)
+        case .ended, .cancelled, .failed:
+            syncNowAndArmSettleWindow(duration: Self.momentumSettleDuration)
+        default:
+            break
+        }
     }
 
     func gestureRecognizer(
@@ -1135,23 +1436,19 @@ final class BroTabBarTapObserverController: UIViewController, UIGestureRecognize
     }
 }
 
-/// Public-API tap observer hosted exclusively by `.broTabBarStyle(collapseState:)`.
+/// Public-API native tab-bar observer hosted exclusively by `.broTabBarStyle(collapseState:)`.
 /// Never host this inside `.broFloatingActionOverlay`.
 struct BroTabBarTapObserver: UIViewControllerRepresentable {
     let collapseState: BroTabBarCollapseState
 
     func makeUIViewController(context: Context) -> BroTabBarTapObserverController {
         let controller = BroTabBarTapObserverController()
-        controller.onTabBarTap = { [weak collapseState] in
-            collapseState?.expand()
-        }
+        controller.bind(collapseState: collapseState)
         return controller
     }
 
     func updateUIViewController(_ uiViewController: BroTabBarTapObserverController, context: Context) {
-        uiViewController.onTabBarTap = { [weak collapseState] in
-            collapseState?.expand()
-        }
+        uiViewController.bind(collapseState: collapseState)
         uiViewController.attachIfNeeded()
     }
 
@@ -1161,6 +1458,7 @@ struct BroTabBarTapObserver: UIViewControllerRepresentable {
     ) {
         uiViewController.onTabBarTap = nil
         uiViewController.detach()
+        uiViewController.bind(collapseState: nil)
     }
 }
 
@@ -1200,12 +1498,20 @@ struct BroTrackTabBarScrollModifier: ViewModifier {
             .onAppear {
                 tracker.reset()
                 collapseState?.activateScrollOwner(ownerID)
+                if collapseState?.hasNativeTabBarObserver == true,
+                   collapseState?.isMinimized == true {
+                    collapseState?.syncWithNativeTabBar()
+                }
             }
             .onDisappear {
                 collapseState?.deactivateScrollOwner(ownerID)
             }
-            .onScrollPhaseChange { _, newPhase in
+            .onScrollPhaseChange { oldPhase, newPhase in
                 isUserScrolling = (newPhase == .interacting || newPhase == .decelerating)
+                if oldPhase != newPhase,
+                   collapseState?.hasNativeTabBarObserver == true {
+                    collapseState?.syncWithNativeTabBar()
+                }
             }
             .onScrollGeometryChange(for: BroScrollMetrics.self) { geo in
                 let normalizedOffsetY = geo.contentOffset.y + geo.contentInsets.top
@@ -1225,6 +1531,10 @@ struct BroTrackTabBarScrollModifier: ViewModifier {
                     isUserScrolling: isUserScrolling
                 ) {
                     collapseState.setMinimized(next, ownerID: ownerID)
+                } else if collapseState.hasNativeTabBarObserver,
+                          collapseState.isMinimized,
+                          metrics.normalizedOffsetY <= BroScrollDeltaTracker.topZoneThreshold {
+                    collapseState.syncWithNativeTabBar()
                 }
             }
     }

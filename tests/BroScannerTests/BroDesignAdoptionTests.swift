@@ -121,7 +121,7 @@ struct BroDesignAdoptionTests {
         #expect(defaults.string(forKey: "broscanner.appearance.preset") == nil)
     }
 
-    @Test("bro-design v0.1.5 FAB layout metrics, safe-area-clamped minimized offset, and vertical shift")
+    @Test("bro-design v0.1.6 FAB layout metrics, safe-area-clamped minimized offset, and vertical shift")
     func fabLayoutMetricsAndMinimizedClamping() {
         #expect(BroLayoutMetrics.fabSize == 48)
         #expect(BroLayoutMetrics.fabTrailingPadding == 28)
@@ -288,5 +288,191 @@ struct BroDesignAdoptionTests {
         vc.processScrollMetrics(contentOffsetY: -90, adjustedContentInset: insets, contentSizeHeight: 1200, boundsHeight: 800, isUserScrolling: true)
         vc.processScrollMetrics(contentOffsetY: -40, adjustedContentInset: insets, contentSizeHeight: 1200, boundsHeight: 800, isUserScrolling: true)
         #expect(collapseState.isMinimized == false)
+    }
+
+    @Test("BroTabBarCollapseState enforces native tab-bar observer precedence, syncFromNativeTabBar, and teardown")
+    @MainActor
+    func nativeTabBarObserverPrecedenceAndLifecycle() {
+        let collapseState = BroTabBarCollapseState()
+        let owner = UUID()
+        let nonOwner = UUID()
+
+        #expect(collapseState.hasNativeTabBarObserver == false)
+        #expect(collapseState.isMinimized == false)
+        #expect(collapseState.isDisplayLinkActive == false)
+
+        var syncCount = 0
+        var expandCount = 0
+        var displayLinkActive = false
+
+        let token = collapseState.registerNativeTabBarObserver(
+            onSync: { syncCount += 1 },
+            onExpand: { expandCount += 1 },
+            isDisplayLinkActive: { displayLinkActive }
+        )
+
+        #expect(collapseState.hasNativeTabBarObserver == true)
+        displayLinkActive = true
+        #expect(collapseState.isDisplayLinkActive == true)
+
+        // Native source of truth collapses the bar
+        collapseState.syncFromNativeTabBar(isCollapsed: true)
+        #expect(collapseState.isMinimized == true)
+
+        // Active owner upward-scroll setMinimized(false, ownerID:) must NOT override collapsed native state;
+        // it delegates to native sync instead.
+        collapseState.activateScrollOwner(owner)
+        collapseState.setMinimized(false, ownerID: owner)
+        #expect(collapseState.isMinimized == true)
+        #expect(syncCount == 1)
+
+        // Inactive scroll owner is ignored even with native observer attached
+        collapseState.setMinimized(false, ownerID: nonOwner)
+        #expect(syncCount == 1)
+        #expect(collapseState.isMinimized == true)
+
+        // expand() delegates to onExpand handler instead of bypassing native state
+        collapseState.expand()
+        #expect(expandCount == 1)
+        #expect(collapseState.isMinimized == true)
+
+        // Native observer reporting expanded updates isMinimized cleanly
+        collapseState.syncFromNativeTabBar(isCollapsed: false)
+        #expect(collapseState.isMinimized == false)
+
+        // Fallback to onSync when onExpand is nil
+        collapseState.syncFromNativeTabBar(isCollapsed: true)
+        let syncOnlyToken = collapseState.registerNativeTabBarObserver(onSync: { syncCount += 1 })
+        #expect(collapseState.hasNativeTabBarObserver == true)
+        collapseState.expand()
+        #expect(syncCount == 2)
+        #expect(collapseState.isMinimized == true)
+
+        // Stale token unregistration does not clear the current native observer
+        collapseState.unregisterNativeTabBarObserver(token)
+        #expect(collapseState.hasNativeTabBarObserver == true)
+
+        // Current token teardown clears hasNativeTabBarObserver and restores headless fallback
+        collapseState.unregisterNativeTabBarObserver(syncOnlyToken)
+        #expect(collapseState.hasNativeTabBarObserver == false)
+        #expect(collapseState.isDisplayLinkActive == false)
+
+        collapseState.setMinimized(false, ownerID: owner)
+        #expect(collapseState.isMinimized == false)
+        collapseState.setMinimized(true, ownerID: owner)
+        #expect(collapseState.isMinimized == true)
+        collapseState.expand()
+        #expect(collapseState.isMinimized == false)
+    }
+
+    @Test("BroTabBarTapObserverController registers on attach and clears hasNativeTabBarObserver on detach")
+    @MainActor
+    func nativeTabBarTapObserverControllerTeardown() {
+        let collapseState = BroTabBarCollapseState()
+        let controller = BroTabBarTapObserverController()
+        let tabBarController = UITabBarController()
+
+        controller.bind(collapseState: collapseState)
+        #expect(collapseState.hasNativeTabBarObserver == false)
+
+        controller.attach(to: tabBarController)
+        #expect(collapseState.hasNativeTabBarObserver == true)
+
+        // Teardown detaches recognizers, stops any display link, and clears hasNativeTabBarObserver
+        controller.detach()
+        #expect(collapseState.hasNativeTabBarObserver == false)
+        #expect(collapseState.isDisplayLinkActive == false)
+        #expect(controller.isDisplayLinkActive == false)
+    }
+
+    @Test("TabBarExpansionCoordinator and LibraryCollectionViewController preserve native observer precedence")
+    @MainActor
+    func nativeObserverCoordinationWithExpansionAndCollectionView() async {
+        let store = DocumentFileStore(environment: ["BRO_SCANNER_TEST_STORE": "native-scroll-\(UUID().uuidString)"])
+        let library = DocumentLibraryStore(fileStore: store)
+        let collapseState = BroTabBarCollapseState()
+        let coordinator = TabBarExpansionCoordinator()
+        let selectionToken = UUID()
+
+        var syncCount = 0
+        var expandCount = 0
+        let observerToken = collapseState.registerNativeTabBarObserver(
+            onSync: { syncCount += 1 },
+            onExpand: { expandCount += 1 }
+        )
+        defer { collapseState.unregisterNativeTabBarObserver(observerToken) }
+
+        let props = LibraryCollectionView(
+            folderID: nil,
+            folders: [],
+            documents: [],
+            library: library,
+            summary: .empty,
+            totalFolderCount: 0,
+            isInsideFolder: false,
+            parentDestinationName: "Documents",
+            isSearching: false,
+            showsViewModePicker: true,
+            viewMode: .list,
+            isSelecting: false,
+            selectedFolderIDs: [],
+            selectedDocumentIDs: [],
+            filesystemRevision: 0,
+            preset: .indigo,
+            collapseState: collapseState,
+            onChangeViewMode: { _ in },
+            onExpandTabBar: { coordinator.expandTabBar(collapseState: collapseState, duration: .milliseconds(20)) },
+            onRefresh: {},
+            onOpenFolder: { _ in },
+            onToggleSelectFolder: { _ in },
+            onBeginSelectingFolder: { _ in },
+            onRenameFolder: { _ in },
+            onDeleteFolder: { _ in },
+            onOpenDocument: { _ in },
+            onToggleSelectDocument: { _ in },
+            onBeginSelectingDocument: { _ in },
+            onMoveDocument: { _ in },
+            onRenameDocument: { _ in },
+            onDeleteDocument: { _ in },
+            onDropDocumentsToFolder: { _, _ in },
+            onDropDocumentsToParent: { _ in }
+        )
+
+        let vc = LibraryCollectionViewController(props: props)
+        vc.loadViewIfNeeded()
+        vc.viewDidAppear(false)
+
+        // Simulate native collapsed bar
+        collapseState.syncFromNativeTabBar(isCollapsed: true)
+        #expect(collapseState.isMinimized == true)
+
+        // Partial upward scroll (> 20pt delta) must delegate to native sync and keep isMinimized == true
+        let insets = UIEdgeInsets(top: 100, left: 0, bottom: 171, right: 0)
+        vc.processScrollMetrics(contentOffsetY: 200, adjustedContentInset: insets, contentSizeHeight: 1600, boundsHeight: 800, isUserScrolling: true)
+        vc.processScrollMetrics(contentOffsetY: 160, adjustedContentInset: insets, contentSizeHeight: 1600, boundsHeight: 800, isUserScrolling: true)
+        #expect(syncCount >= 1)
+        #expect(collapseState.isMinimized == true)
+
+        // Reaching top zone while still minimized triggers native sync even if tracker emits nil
+        let syncBeforeTop = syncCount
+        vc.processScrollMetrics(contentOffsetY: -100, adjustedContentInset: insets, contentSizeHeight: 1600, boundsHeight: 800, isUserScrolling: false)
+        #expect(syncCount == syncBeforeTop + 1)
+
+        // Entering multi-select suppresses minimization and triggers native expand sync
+        coordinator.setMinimizationSuppressed(true, token: selectionToken)
+        collapseState.expand()
+        #expect(coordinator.minimizeBehavior == .never)
+        #expect(expandCount == 1)
+
+        // Exiting multi-select restores .onScrollDown
+        coordinator.setMinimizationSuppressed(false, token: selectionToken)
+        #expect(coordinator.minimizeBehavior == .onScrollDown)
+
+        // expandTabBar pulses .never and triggers native expand handler
+        coordinator.expandTabBar(collapseState: collapseState, duration: .milliseconds(25))
+        #expect(coordinator.minimizeBehavior == .never)
+        #expect(expandCount == 2)
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(coordinator.minimizeBehavior == .onScrollDown)
     }
 }
