@@ -167,6 +167,10 @@ final class LibraryCollectionViewController: UIViewController,
         super.viewDidAppear(animated)
         scrollTracker.reset()
         props.collapseState?.activateScrollOwner(scrollOwnerID)
+        if props.collapseState?.hasNativeTabBarObserver == true,
+           props.collapseState?.isMinimized == true {
+            props.collapseState?.syncWithNativeTabBar()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -770,6 +774,10 @@ final class LibraryCollectionViewController: UIViewController,
             isUserScrolling: isUserScrolling
         ) {
             collapseState.setMinimized(next, ownerID: scrollOwnerID)
+        } else if collapseState.hasNativeTabBarObserver,
+                  collapseState.isMinimized,
+                  normalizedOffsetY <= BroScrollDeltaTracker.topZoneThreshold {
+            collapseState.syncWithNativeTabBar()
         }
     }
 
@@ -787,6 +795,18 @@ final class LibraryCollectionViewController: UIViewController,
                 hasActiveDrag: collectionView.hasActiveDrag
             )
         )
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView,
+              props.collapseState?.hasNativeTabBarObserver == true else { return }
+        props.collapseState?.syncWithNativeTabBar()
+    }
+
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView,
+              props.collapseState?.hasNativeTabBarObserver == true else { return }
+        props.collapseState?.syncWithNativeTabBar()
     }
 
     // MARK: - Selection
